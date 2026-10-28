@@ -1,0 +1,123 @@
+package ru.arifhusnain.gymdiary.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import ru.arifhusnain.gymdiary.data.model.LoadKind
+import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
+
+@Entity(tableName = "exercises")
+data class ExerciseEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+)
+
+@Entity(tableName = "templates")
+data class TemplateEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val sortOrder: Int,
+    val typicalWeekdaysHint: String?,
+)
+
+@Entity(
+    tableName = "template_exercises",
+    foreignKeys = [
+        ForeignKey(
+            entity = TemplateEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["templateId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = ExerciseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["exerciseId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("templateId"), Index("exerciseId")],
+)
+data class TemplateExerciseEntity(
+    @PrimaryKey val id: String,
+    val templateId: String,
+    val exerciseId: String,
+    val nameSnapshot: String,
+    val orderIndex: Int,
+)
+
+@Entity(
+    tableName = "workouts",
+    foreignKeys = [
+        ForeignKey(
+            entity = TemplateEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["templateId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+    indices = [Index("templateId"), Index("epochDay")],
+)
+data class WorkoutEntity(
+    @PrimaryKey val id: String,
+    val epochDay: Long,
+    val templateId: String,
+    val templateNameSnapshot: String,
+    val status: WorkoutStatus,
+    val notes: String?,
+    val startedAtMillis: Long,
+    val finishedAtMillis: Long?,
+)
+
+@Entity(
+    tableName = "workout_exercises",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["workoutId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = ExerciseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["exerciseId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+    indices = [Index("workoutId"), Index("exerciseId")],
+)
+data class WorkoutExerciseEntity(
+    @PrimaryKey val id: String,
+    val workoutId: String,
+    val exerciseId: String,
+    val nameSnapshot: String,
+    val orderIndex: Int,
+    val isDone: Boolean,
+    val notes: String?,
+)
+
+@Entity(
+    tableName = "sets",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutExerciseEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["workoutExerciseId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("workoutExerciseId")],
+)
+data class SetEntity(
+    @PrimaryKey val id: String,
+    val workoutExerciseId: String,
+    val orderIndex: Int,
+    val weightKg: Double,
+    val loadKind: LoadKind,
+    val reps: Int,
+    val extraReps: Int?,
+    val addedWeightKg: Double?,
+    val note: String?,
+)

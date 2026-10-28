@@ -12,3 +12,4 @@ app/build
 *.ap_
 *.aab
 .kotlin
+_agent_*.bat

@@ -1,0 +1,306 @@
+package ru.arifhusnain.gymdiary.ui.list
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
+import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
+import ru.arifhusnain.gymdiary.data.repository.WorkoutListItem
+import ru.arifhusnain.gymdiary.domain.Dates
+import ru.arifhusnain.gymdiary.domain.Notation
+import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
+import java.time.Instant
+import java.time.ZoneId
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorkoutListScreen(
+    viewModel: WorkoutListViewModel,
+    onOpenWorkout: (String) -> Unit,
+    onOpenTemplates: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onEditTemplate: (String) -> Unit,
+) {
+    val workouts by viewModel.workouts.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
+    var showPicker by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<WorkoutListItem?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Список тренировок") },
+                actions = {
+                    AppOverflowMenu(
+                        onTemplates = onOpenTemplates,
+                        onSettings = onOpenSettings,
+                    )
+                },
+            )
+        },
+        floatingActionButtonPosition = FabPosition.Center,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showPicker = true },
+                shape = CircleShape,
+                modifier = Modifier.size(56.dp),
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = "Новая тренировка")
+            }
+        },
+    ) { padding ->
+        if (workouts.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Выбери шаблон и начни первую",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text(
+                            "Дата",
+                            modifier = Modifier.weight(0.4f),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Название",
+                            modifier = Modifier.weight(0.6f),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(workouts, key = { it.id }) { item ->
+                    WorkoutCard(
+                        item = item,
+                        onClick = { onOpenWorkout(item.id) },
+                        onLongClick = { pendingDelete = item },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        TemplatePickerSheet(
+            templates = templates,
+            onDismiss = { showPicker = false },
+            onPick = { templateId, epochDay ->
+                showPicker = false
+                viewModel.startWorkout(templateId, epochDay, onOpenWorkout)
+            },
+            onEdit = { id ->
+                showPicker = false
+                onEditTemplate(id)
+            },
+        )
+    }
+
+    pendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Удалить тренировку?") },
+            text = { Text("${item.dateLabel} ${item.displayName}") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteWorkout(item.id)
+                        pendingDelete = null
+                    },
+                ) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Отмена") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WorkoutCard(
+    item: WorkoutListItem,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                item.dateLabel,
+                modifier = Modifier.weight(0.4f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Column(Modifier.weight(0.6f)) {
+                Text(
+                    item.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (item.status == WorkoutStatus.DRAFT) {
+                    Text(
+                        "не завершена",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TemplatePickerSheet(
+    templates: List<TemplateEntity>,
+    onDismiss: () -> Unit,
+    onPick: (templateId: String, epochDay: Long) -> Unit,
+    onEdit: (String) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var epochDay by remember { mutableStateOf(Dates.todayEpochDay()) }
+    var showDate by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text("Новая тренировка", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { showDate = true }) {
+                Text("Дата: ${Dates.format(epochDay)}")
+            }
+            Spacer(Modifier.height(8.dp))
+            templates.forEach { template ->
+                Surface(
+                    onClick = { onPick(template.id, epochDay) },
+                    shape = RoundedCornerShape(14.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                Notation.displayTemplateName(template.name),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            template.typicalWeekdaysHint?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        IconButton(onClick = { onEdit(template.id) }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "Состав шаблона")
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showDate) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = Instant.ofEpochMilli(epochDay * 86_400_000)
+                .atZone(ZoneId.of("UTC"))
+                .toInstant()
+                .toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDate = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            epochDay = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneId.of("UTC"))
+                                .toLocalDate()
+                                .toEpochDay()
+                        }
+                        showDate = false
+                    },
+                ) { Text("ОК") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDate = false }) { Text("Отмена") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}

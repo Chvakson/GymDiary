@@ -1,0 +1,170 @@
+package ru.arifhusnain.gymdiary.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+import ru.arifhusnain.gymdiary.data.local.entity.ExerciseEntity
+import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
+import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
+import ru.arifhusnain.gymdiary.data.local.entity.TemplateExerciseEntity
+import ru.arifhusnain.gymdiary.data.local.entity.WorkoutEntity
+import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
+
+@Dao
+interface ExerciseDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<ExerciseEntity>)
+
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    suspend fun get(id: String): ExerciseEntity?
+
+    @Update
+    suspend fun update(item: ExerciseEntity)
+
+    @Query("SELECT * FROM exercises")
+    suspend fun getAll(): List<ExerciseEntity>
+}
+
+@Dao
+interface TemplateDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<TemplateEntity>)
+
+    @Query("SELECT * FROM templates ORDER BY sortOrder")
+    fun observeAll(): Flow<List<TemplateEntity>>
+
+    @Query("SELECT * FROM templates ORDER BY sortOrder")
+    suspend fun getAll(): List<TemplateEntity>
+
+    @Query("SELECT * FROM templates WHERE id = :id")
+    suspend fun get(id: String): TemplateEntity?
+
+    @Query("SELECT COUNT(*) FROM templates")
+    suspend fun count(): Int
+}
+
+@Dao
+interface TemplateExerciseDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<TemplateExerciseEntity>)
+
+    @Query(
+        "SELECT * FROM template_exercises WHERE templateId = :templateId ORDER BY orderIndex",
+    )
+    suspend fun forTemplate(templateId: String): List<TemplateExerciseEntity>
+
+    @Query(
+        "SELECT * FROM template_exercises WHERE templateId = :templateId ORDER BY orderIndex",
+    )
+    fun observeForTemplate(templateId: String): Flow<List<TemplateExerciseEntity>>
+
+    @Update
+    suspend fun update(item: TemplateExerciseEntity)
+
+    @Query("DELETE FROM template_exercises")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface WorkoutDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: WorkoutEntity)
+
+    @Update
+    suspend fun update(item: WorkoutEntity)
+
+    @Query("SELECT * FROM workouts ORDER BY epochDay DESC, startedAtMillis DESC")
+    fun observeAll(): Flow<List<WorkoutEntity>>
+
+    @Query("SELECT * FROM workouts WHERE id = :id")
+    fun observe(id: String): Flow<WorkoutEntity?>
+
+    @Query("SELECT * FROM workouts WHERE id = :id")
+    suspend fun get(id: String): WorkoutEntity?
+
+    @Query("DELETE FROM workouts WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM workouts WHERE id LIKE 'import-%'")
+    suspend fun deleteImported()
+
+    @Query("SELECT * FROM workouts WHERE epochDay = :epochDay AND templateId = :templateId LIMIT 1")
+    suspend fun getByDateAndTemplate(epochDay: Long, templateId: String): WorkoutEntity?
+}
+
+@Dao
+interface WorkoutExerciseDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<WorkoutExerciseEntity>)
+
+    @Update
+    suspend fun update(item: WorkoutExerciseEntity)
+
+    @Query(
+        "SELECT * FROM workout_exercises WHERE workoutId = :workoutId ORDER BY orderIndex",
+    )
+    fun observeForWorkout(workoutId: String): Flow<List<WorkoutExerciseEntity>>
+
+    @Query("SELECT * FROM workout_exercises")
+    fun observeAll(): Flow<List<WorkoutExerciseEntity>>
+
+    @Query(
+        "SELECT * FROM workout_exercises WHERE workoutId = :workoutId ORDER BY orderIndex",
+    )
+    suspend fun forWorkout(workoutId: String): List<WorkoutExerciseEntity>
+
+    @Query("SELECT * FROM workout_exercises WHERE id = :id")
+    suspend fun get(id: String): WorkoutExerciseEntity?
+
+    @Query(
+        """
+        SELECT we.* FROM workout_exercises we
+        INNER JOIN workouts w ON w.id = we.workoutId
+        WHERE we.exerciseId = :exerciseId
+        ORDER BY w.epochDay ASC, w.startedAtMillis ASC
+        """,
+    )
+    suspend fun historyForExercise(exerciseId: String): List<WorkoutExerciseEntity>
+}
+
+@Dao
+interface SetDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<SetEntity>)
+
+    @Query("DELETE FROM sets WHERE workoutExerciseId = :workoutExerciseId")
+    suspend fun deleteForWorkoutExercise(workoutExerciseId: String)
+
+    @Query(
+        "SELECT * FROM sets WHERE workoutExerciseId = :workoutExerciseId ORDER BY orderIndex",
+    )
+    suspend fun forWorkoutExercise(workoutExerciseId: String): List<SetEntity>
+
+    @Query("SELECT * FROM sets")
+    fun observeAll(): Flow<List<SetEntity>>
+
+    @Query(
+        """
+        SELECT s.* FROM sets s
+        INNER JOIN workout_exercises we ON we.id = s.workoutExerciseId
+        WHERE we.workoutId = :workoutId
+        ORDER BY we.orderIndex, s.orderIndex
+        """,
+    )
+    fun observeForWorkout(workoutId: String): Flow<List<SetEntity>>
+
+    @Query(
+        "SELECT * FROM sets WHERE workoutExerciseId IN (:ids) ORDER BY orderIndex",
+    )
+    suspend fun forWorkoutExercises(ids: List<String>): List<SetEntity>
+
+    @Transaction
+    suspend fun replaceForWorkoutExercise(workoutExerciseId: String, sets: List<SetEntity>) {
+        deleteForWorkoutExercise(workoutExerciseId)
+        if (sets.isNotEmpty()) insertAll(sets)
+    }
+}
