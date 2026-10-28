@@ -5,10 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.local.dao.ExerciseDao
 import ru.arifhusnain.gymdiary.data.local.dao.SetDao
 import ru.arifhusnain.gymdiary.data.local.dao.TemplateDao
@@ -31,7 +29,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
         WorkoutExerciseEntity::class,
         SetEntity::class,
     ],
-    version = 1,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -54,28 +52,35 @@ abstract class AppDatabase : RoomDatabase() {
 
         private fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "gymdiary.db")
-                .addCallback(
-                    object : Callback() {
-                        override fun onCreate(db: SupportSQLiteDatabase) {
-                            super.onCreate(db)
-                            CoroutineScope(Dispatchers.IO).launch {
-                                get(context).seedIfNeeded()
-                            }
-                        }
-                    },
-                )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
-                .also { database ->
-                    CoroutineScope(Dispatchers.IO).launch {
-                        database.seedIfNeeded()
-                    }
-                }
     }
+}
 
-    suspend fun seedIfNeeded() {
-        if (templateDao().count() > 0) return
-        exerciseDao().insertAll(SeedData.exercises)
-        templateDao().insertAll(SeedData.templates)
-        templateExerciseDao().insertAll(SeedData.templateExercises)
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sets ADD COLUMN barKg REAL")
+    }
+}
+
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE template_exercises ADD COLUMN isSuperset INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE template_exercises ADD COLUMN partA TEXT")
+        db.execSQL("ALTER TABLE template_exercises ADD COLUMN partB TEXT")
+        db.execSQL("ALTER TABLE workout_exercises ADD COLUMN isSuperset INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE workout_exercises ADD COLUMN partA TEXT")
+        db.execSQL("ALTER TABLE workout_exercises ADD COLUMN partB TEXT")
+        db.execSQL("ALTER TABLE sets ADD COLUMN bWeightKg REAL")
+        db.execSQL("ALTER TABLE sets ADD COLUMN bLoadKind TEXT")
+        db.execSQL("ALTER TABLE sets ADD COLUMN bReps INTEGER")
+        db.execSQL("ALTER TABLE sets ADD COLUMN bBarKg REAL")
+    }
+}
+
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sets ADD COLUMN equipmentId TEXT")
+        db.execSQL("ALTER TABLE sets ADD COLUMN bEquipmentId TEXT")
     }
 }

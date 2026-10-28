@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 @Composable
 fun AppOverflowMenu(
     onTemplates: () -> Unit,
+    onProgress: () -> Unit,
     onSettings: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -28,6 +29,13 @@ fun AppOverflowMenu(
             onClick = {
                 open = false
                 onTemplates()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("Прогресс") },
+            onClick = {
+                open = false
+                onProgress()
             },
         )
         DropdownMenuItem(

@@ -1,6 +1,7 @@
 package ru.arifhusnain.gymdiary.ui.list
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
@@ -62,10 +64,12 @@ fun WorkoutListScreen(
     viewModel: WorkoutListViewModel,
     onOpenWorkout: (String) -> Unit,
     onOpenTemplates: () -> Unit,
+    onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditTemplate: (String) -> Unit,
 ) {
-    val workouts by viewModel.workouts.collectAsStateWithLifecycle()
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val workouts = ui.items
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<WorkoutListItem?>(null) }
@@ -77,6 +81,7 @@ fun WorkoutListScreen(
                 actions = {
                     AppOverflowMenu(
                         onTemplates = onOpenTemplates,
+                        onProgress = onOpenProgress,
                         onSettings = onOpenSettings,
                     )
                 },
@@ -116,18 +121,27 @@ fun WorkoutListScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        Text(
-                            "Дата",
-                            modifier = Modifier.weight(0.4f),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+                        SortHeader(
+                            title = "Дата",
+                            active = ui.sortField == WorkoutSortField.DATE,
+                            ascending = ui.ascending,
+                            modifier = Modifier.weight(0.32f),
+                            onClick = { viewModel.toggleSort(WorkoutSortField.DATE) },
                         )
-                        Text(
-                            "Название",
-                            modifier = Modifier.weight(0.6f),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        SortHeader(
+                            title = "День",
+                            active = ui.sortField == WorkoutSortField.WEEKDAY,
+                            ascending = ui.ascending,
+                            modifier = Modifier.weight(0.16f),
+                            onClick = { viewModel.toggleSort(WorkoutSortField.WEEKDAY) },
+                        )
+                        SortHeader(
+                            title = "Название",
+                            active = ui.sortField == WorkoutSortField.NAME,
+                            ascending = ui.ascending,
+                            modifier = Modifier.weight(0.52f),
+                            onClick = { viewModel.toggleSort(WorkoutSortField.NAME) },
                         )
                     }
                 }
@@ -177,6 +191,35 @@ fun WorkoutListScreen(
     }
 }
 
+@Composable
+private fun SortHeader(
+    title: String,
+    active: Boolean,
+    ascending: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val arrow = when {
+        !active -> ""
+        ascending -> " ↑"
+        else -> " ↓"
+    }
+    Text(
+        "$title$arrow",
+        modifier = modifier.clickable(onClick = onClick),
+        style = MaterialTheme.typography.labelLarge,
+        color = if (active) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WorkoutCard(
@@ -197,11 +240,22 @@ private fun WorkoutCard(
         ) {
             Text(
                 item.dateLabel,
-                modifier = Modifier.weight(0.4f),
+                modifier = Modifier.weight(0.32f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
             )
-            Column(Modifier.weight(0.6f)) {
+            Text(
+                item.weekdayLabel,
+                modifier = Modifier.weight(0.16f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+            Column(Modifier.weight(0.52f)) {
                 Text(
                     item.displayName,
                     style = MaterialTheme.typography.titleMedium,

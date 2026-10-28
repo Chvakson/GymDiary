@@ -1,8 +1,6 @@
 package ru.arifhusnain.gymdiary.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -15,6 +13,8 @@ import ru.arifhusnain.gymdiary.ui.detail.WorkoutDetailScreen
 import ru.arifhusnain.gymdiary.ui.detail.WorkoutDetailViewModel
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListScreen
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListViewModel
+import ru.arifhusnain.gymdiary.ui.progress.ProgressScreen
+import ru.arifhusnain.gymdiary.ui.progress.ProgressViewModel
 import ru.arifhusnain.gymdiary.ui.settings.SettingsScreen
 import ru.arifhusnain.gymdiary.ui.settings.SettingsViewModel
 import ru.arifhusnain.gymdiary.ui.templates.TemplateEditScreen
@@ -29,6 +29,7 @@ fun GymDiaryApp() {
     val nav = rememberNavController()
     val openTemplates = { nav.navigate("templates") { launchSingleTop = true } }
     val openSettings = { nav.navigate("settings") { launchSingleTop = true } }
+    val openProgress = { nav.navigate("progress") { launchSingleTop = true } }
 
     NavHost(navController = nav, startDestination = "list") {
         composable("list") {
@@ -39,6 +40,7 @@ fun GymDiaryApp() {
                 viewModel = vm,
                 onOpenWorkout = { nav.navigate("detail/$it") },
                 onOpenTemplates = openTemplates,
+                onOpenProgress = openProgress,
                 onOpenSettings = openSettings,
                 onEditTemplate = { nav.navigate("template/$it") },
             )
@@ -50,6 +52,18 @@ fun GymDiaryApp() {
             TemplatesScreen(
                 viewModel = vm,
                 onOpenTemplate = { nav.navigate("template/$it") },
+                onProgress = openProgress,
+                onSettings = openSettings,
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable("progress") {
+            val vm: ProgressViewModel = viewModel(
+                factory = AppViewModelFactory(repo),
+            )
+            ProgressScreen(
+                viewModel = vm,
+                onTemplates = openTemplates,
                 onSettings = openSettings,
                 onBack = { nav.popBackStack() },
             )
@@ -61,6 +75,7 @@ fun GymDiaryApp() {
             SettingsScreen(
                 viewModel = vm,
                 onTemplates = openTemplates,
+                onProgress = openProgress,
                 onBack = { nav.popBackStack() },
             )
         }
@@ -76,6 +91,7 @@ fun GymDiaryApp() {
                 viewModel = vm,
                 onBack = { nav.popBackStack() },
                 onOpenTemplates = openTemplates,
+                onOpenProgress = openProgress,
                 onOpenSettings = openSettings,
             )
         }
@@ -87,11 +103,7 @@ fun GymDiaryApp() {
             val vm: TemplateEditViewModel = viewModel(
                 factory = AppViewModelFactory(repo, templateId = id),
             )
-            val name by produceState(initialValue = "", id) {
-                value = repo.getTemplate(id)?.name.orEmpty()
-            }
             TemplateEditScreen(
-                title = name.ifBlank { "Шаблон" },
                 viewModel = vm,
                 onBack = { nav.popBackStack() },
             )

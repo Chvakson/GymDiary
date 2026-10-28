@@ -4,29 +4,114 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import ru.arifhusnain.gymdiary.data.model.EquipmentKind
+import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
+import java.util.UUID
 
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val _barWeightKg = MutableStateFlow(prefs.getFloat(KEY_BAR_KG, DEFAULT_BAR_KG).toDouble())
+
+    private val _equipment = MutableStateFlow(readEquipment())
+    val equipment: StateFlow<List<EquipmentPreset>> = _equipment.asStateFlow()
+
+    private val _defaultBarId = MutableStateFlow(readDefaultBarId())
+    val defaultBarId: StateFlow<String> = _defaultBarId.asStateFlow()
+
+    private val _barWeightKg = MutableStateFlow(currentBar().kg)
     val barWeightKg: StateFlow<Double> = _barWeightKg.asStateFlow()
 
-    fun setBarWeightKg(value: Double) {
-        val clamped = value.coerceAtLeast(0.0)
-        prefs.edit().putFloat(KEY_BAR_KG, clamped.toFloat()).apply()
-        _barWeightKg.value = clamped
+    fun currentBar(): EquipmentPreset {
+        val list = _equipment.value
+        val bars = list.filter { it.kind == EquipmentKind.BAR }
+        return bars.find { it.id == _defaultBarId.value }
+            ?: bars.firstOrNull()
+            ?: list.first()
     }
 
-    fun isNotesImported(): Boolean = prefs.getBoolean(KEY_NOTES_IMPORT, false)
+    fun persistEquipment(list: List<EquipmentPreset>, defaultBarId: String) {
+        val next = list
+            .map {
+                it.copy(
+                    name = it.name.trim(),
+                    kg = if (it.kind == EquipmentKind.BAR) it.kg.coerceAtLeast(0.0) else 0.0,
+                    pair = it.kind == EquipmentKind.OTHER && it.pair,
+                )
+            }
+            .ifEmpty { defaultEquipment() }
+        saveEquipment(next)
+        val bars = next.filter { it.kind == EquipmentKind.BAR }
+        val resolved = bars.find { it.id == defaultBarId }?.id
+            ?: bars.firstOrNull()?.id
+            ?: next.first().id
+        prefs.edit().putString(KEY_DEFAULT_BAR, resolved).apply()
+        _defaultBarId.value = resolved
+        _barWeightKg.value = next.first { it.id == resolved }.kg
+        prefs.edit().putFloat(KEY_BAR_KG, _barWeightKg.value.toFloat()).apply()
+    }
 
-    fun setNotesImported(value: Boolean) {
-        prefs.edit().putBoolean(KEY_NOTES_IMPORT, value).apply()
+    private fun saveEquipment(list: List<EquipmentPreset>) {
+        val encoded = list.joinToString("\n") {
+            val kgPart = if (it.kind == EquipmentKind.BAR) it.kg.toString() else ""
+            "${it.id}\t$kgPart\t${it.name}\t${it.kind.name}\t${if (it.pair) 1 else 0}"
+        }
+        prefs.edit().putString(KEY_BARS, encoded).apply()
+        _equipment.value = list
+    }
+
+    private fun readEquipment(): List<EquipmentPreset> {
+        val raw = prefs.getString(KEY_BARS, null)
+        if (raw.isNullOrBlank()) {
+            val old = prefs.getFloat(KEY_BAR_KG, DEFAULT_BAR_KG).toDouble()
+            val seeded = defaultEquipment().toMutableList()
+            if (old != 20.0 && seeded.none { it.kg == old && it.kind == EquipmentKind.BAR }) {
+                seeded.add(0, EquipmentPreset("bar-custom", "Гриф", old, EquipmentKind.BAR))
+            }
+            return seeded
+        }
+        return raw.lineSequence().mapNotNull { line ->
+            val p = line.split('\t')
+            if (p.isEmpty() || p[0].isBlank()) return@mapNotNull null
+            val kind = p.getOrNull(3)?.let { rawKind ->
+                runCatching { EquipmentKind.valueOf(rawKind) }.getOrNull()
+            } ?: EquipmentKind.BAR
+            val kg = if (kind == EquipmentKind.OTHER) {
+                0.0
+            } else {
+                p.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null
+            }
+            val pair = p.getOrNull(4) == "1"
+            EquipmentPreset(
+                id = p[0],
+                name = p.getOrElse(2) { "" },
+                kg = kg,
+                kind = kind,
+                pair = pair && kind == EquipmentKind.OTHER,
+            )
+        }.toList().ifEmpty { defaultEquipment() }
+    }
+
+    private fun readDefaultBarId(): String {
+        val saved = prefs.getString(KEY_DEFAULT_BAR, null)
+        val bars = _equipment.value.filter { it.kind == EquipmentKind.BAR }
+        return bars.find { it.id == saved }?.id ?: bars.firstOrNull()?.id ?: _equipment.value.first().id
     }
 
     companion object {
         const val DEFAULT_BAR_KG = 20f
         private const val PREFS = "gymdiary_settings"
         private const val KEY_BAR_KG = "bar_weight_kg"
-        /** Clear this (or app storage) to re-run Vivo notes import on next launch. */
-        const val KEY_NOTES_IMPORT = "notes_import_v1"
+        private const val KEY_BARS = "bar_presets"
+        private const val KEY_DEFAULT_BAR = "default_bar_id"
+
+        fun defaultEquipment(): List<EquipmentPreset> = listOf(
+            EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR),
+            EquipmentPreset("bar-10", "Гриф", 10.0, EquipmentKind.BAR),
+        )
+
+        fun newBar(): EquipmentPreset =
+            EquipmentPreset(UUID.randomUUID().toString(), "Гриф", 20.0, EquipmentKind.BAR)
+
+        fun newOther(): EquipmentPreset =
+            EquipmentPreset(UUID.randomUUID().toString(), "Гиря", 0.0, EquipmentKind.OTHER, pair = false)
     }
 }

@@ -6,21 +6,31 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,10 +43,12 @@ import ru.arifhusnain.gymdiary.ui.list.WorkoutListViewModel
 fun TemplatesScreen(
     viewModel: WorkoutListViewModel,
     onOpenTemplate: (String) -> Unit,
+    onProgress: () -> Unit,
     onSettings: () -> Unit,
     onBack: () -> Unit,
 ) {
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    var createOpen by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -47,21 +59,34 @@ fun TemplatesScreen(
                     }
                 },
                 actions = {
-                    AppOverflowMenu(onTemplates = {}, onSettings = onSettings)
+                    AppOverflowMenu(
+                        onTemplates = {},
+                        onProgress = onProgress,
+                        onSettings = onSettings,
+                    )
                 },
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { createOpen = true },
+                shape = CircleShape,
+                modifier = Modifier.size(56.dp),
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = "Новый шаблон")
+            }
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
                 Text(
-                    "Три сплита. Нажми, чтобы править состав.",
+                    "Нажми шаблон, чтобы править состав. Плюс — новый шаблон.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -89,5 +114,35 @@ fun TemplatesScreen(
                 }
             }
         }
+    }
+
+    if (createOpen) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { createOpen = false },
+            title = { Text("Новый шаблон") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.createTemplate(name) { id ->
+                            createOpen = false
+                            onOpenTemplate(id)
+                        }
+                    },
+                ) { Text("Создать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { createOpen = false }) { Text("Отмена") }
+            },
+        )
     }
 }

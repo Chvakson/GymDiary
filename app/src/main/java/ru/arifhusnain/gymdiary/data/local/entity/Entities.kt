@@ -45,6 +45,9 @@ data class TemplateExerciseEntity(
     val exerciseId: String,
     val nameSnapshot: String,
     val orderIndex: Int,
+    val isSuperset: Boolean = false,
+    val partA: String? = null,
+    val partB: String? = null,
 )
 
 @Entity(
@@ -96,6 +99,9 @@ data class WorkoutExerciseEntity(
     val orderIndex: Int,
     val isDone: Boolean,
     val notes: String?,
+    val isSuperset: Boolean = false,
+    val partA: String? = null,
+    val partB: String? = null,
 )
 
 @Entity(
@@ -120,4 +126,11 @@ data class SetEntity(
     val extraReps: Int?,
     val addedWeightKg: Double?,
     val note: String?,
+    val barKg: Double? = null,
+    val equipmentId: String? = null,
+    val bWeightKg: Double? = null,
+    val bLoadKind: LoadKind? = null,
+    val bReps: Int? = null,
+    val bBarKg: Double? = null,
+    val bEquipmentId: String? = null,
 )

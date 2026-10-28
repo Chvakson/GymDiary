@@ -7,26 +7,77 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+private val Emerald = Color(0xFF10B981)
+private val EmeraldBright = Color(0xFF34D399)
+private val EmeraldDeep = Color(0xFF059669)
+private val Black = Color(0xFF000000)
+private val NearBlack = Color(0xFF0A0A0A)
+private val Charcoal = Color(0xFF161616)
+private val White = Color(0xFFFFFFFF)
+private val OffWhite = Color(0xFFF4F4F5)
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8AB4F8),
-    onPrimary = Color(0xFF062E6F),
-    surface = Color(0xFF121212),
-    onSurface = Color(0xFFE8EAED),
-    surfaceVariant = Color(0xFF2A2A2E),
-    onSurfaceVariant = Color(0xFFC4C7C5),
-    background = Color(0xFF121212),
-    onBackground = Color(0xFFE8EAED),
-    outline = Color(0xFF8E918F),
+    primary = EmeraldBright,
+    onPrimary = Black,
+    primaryContainer = Color(0xFF065F46),
+    onPrimaryContainer = Color(0xFFD1FAE5),
+    secondary = Emerald,
+    onSecondary = Black,
+    secondaryContainer = Color(0xFF064E3B),
+    onSecondaryContainer = Color(0xFFA7F3D0),
+    tertiary = EmeraldDeep,
+    onTertiary = White,
+    tertiaryContainer = Color(0xFF022C22),
+    onTertiaryContainer = Color(0xFFD1FAE5),
+    background = Black,
+    onBackground = White,
+    surface = NearBlack,
+    onSurface = White,
+    surfaceVariant = Charcoal,
+    onSurfaceVariant = Color(0xFFE4E4E7),
+    surfaceTint = Emerald,
+    inverseSurface = OffWhite,
+    inverseOnSurface = Black,
+    inversePrimary = EmeraldDeep,
+    outline = Color(0xFF3F3F46),
+    outlineVariant = Color(0xFF27272A),
+    error = Color(0xFFF87171),
+    onError = Black,
+    errorContainer = Color(0xFF7F1D1D),
+    onErrorContainer = Color(0xFFFECACA),
+    scrim = Black,
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1A73E8),
-    onPrimary = Color.White,
-    surface = Color(0xFFF7F7F8),
-    onSurface = Color(0xFF1C1B1F),
-    surfaceVariant = Color(0xFFE4E4E8),
-    background = Color(0xFFF7F7F8),
-    onBackground = Color(0xFF1C1B1F),
+    primary = EmeraldDeep,
+    onPrimary = White,
+    primaryContainer = Color(0xFFD1FAE5),
+    onPrimaryContainer = Color(0xFF022C22),
+    secondary = Emerald,
+    onSecondary = Black,
+    secondaryContainer = Color(0xFFA7F3D0),
+    onSecondaryContainer = Color(0xFF022C22),
+    tertiary = Color(0xFF064E3B),
+    onTertiary = White,
+    tertiaryContainer = Color(0xFFECFDF5),
+    onTertiaryContainer = Black,
+    background = White,
+    onBackground = Black,
+    surface = OffWhite,
+    onSurface = Black,
+    surfaceVariant = Color(0xFFE4E4E7),
+    onSurfaceVariant = Color(0xFF27272A),
+    surfaceTint = EmeraldDeep,
+    inverseSurface = NearBlack,
+    inverseOnSurface = White,
+    inversePrimary = EmeraldBright,
+    outline = Color(0xFFA1A1AA),
+    outlineVariant = Color(0xFFD4D4D8),
+    error = Color(0xFFB91C1C),
+    onError = White,
+    errorContainer = Color(0xFFFECACA),
+    onErrorContainer = Color(0xFF7F1D1D),
+    scrim = Black,
 )
 
 @Composable

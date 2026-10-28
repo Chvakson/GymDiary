@@ -12,15 +12,24 @@ object Notation {
         var prevKind: LoadKind? = null
         var prevAdded: Double? = null
         for (set in sets.sortedBy { it.orderIndex }) {
+            if (set.bReps != null || set.bWeightKg != null) {
+                parts += formatPair(set)
+                prevWeight = null
+                prevKind = null
+                prevAdded = null
+                continue
+            }
             val sameLoad =
                 prevWeight == set.weightKg &&
                     prevKind == set.loadKind &&
                     prevAdded == set.addedWeightKg
-            val reps = formatReps(set)
+            val reps = formatReps(set.reps, set.extraReps)
             if (sameLoad) {
                 parts += reps
             } else {
-                parts += formatFirstOfGroup(set, reps)
+                parts += formatFirstOfGroup(
+                    set.weightKg, set.loadKind, set.addedWeightKg, reps,
+                )
             }
             prevWeight = set.weightKg
             prevKind = set.loadKind
@@ -31,27 +40,61 @@ object Notation {
         return if (note.isNullOrBlank()) body else "$body, $note"
     }
 
-    private fun formatFirstOfGroup(set: SetEntity, reps: String): String {
-        val kg = formatKg(set.weightKg)
-        val added = set.addedWeightKg?.takeIf { it != 0.0 }
-        return when (set.loadKind) {
-            LoadKind.BAR -> "${kg}кг на $reps"
+    fun formatSetLines(sets: List<SetEntity>): List<String> {
+        val lines = sets.sortedBy { it.orderIndex }.map { formatSetLine(it) }.toMutableList()
+        val note = sets.mapNotNull { it.note?.trim()?.takeIf { n -> n.isNotEmpty() } }.lastOrNull()
+        if (!note.isNullOrBlank()) lines += note
+        return lines
+    }
+
+    fun formatSetLine(set: SetEntity): String {
+        if (set.bReps != null || set.bWeightKg != null) return formatPair(set)
+        return formatFirstOfGroup(
+            set.weightKg,
+            set.loadKind,
+            set.addedWeightKg,
+            formatReps(set.reps, set.extraReps),
+        )
+    }
+
+    private fun formatPair(set: SetEntity): String {
+        val a = formatFirstOfGroup(
+            set.weightKg, set.loadKind, set.addedWeightKg,
+            formatReps(set.reps, set.extraReps),
+        )
+        val b = formatFirstOfGroup(
+            set.bWeightKg ?: 0.0,
+            set.bLoadKind ?: LoadKind.BAR,
+            null,
+            formatReps(set.bReps ?: 0, null),
+        )
+        return "$a и $b"
+    }
+
+    private fun formatFirstOfGroup(
+        weightKg: Double,
+        loadKind: LoadKind,
+        addedWeightKg: Double?,
+        reps: String,
+    ): String {
+        val kg = formatKg(weightKg)
+        val added = addedWeightKg?.takeIf { it != 0.0 }
+        return when (loadKind) {
+            LoadKind.BAR, LoadKind.MACHINE -> "${kg}кг на $reps"
             LoadKind.SINGLE_DUMBBELL -> "По ${kg}кг на $reps"
             LoadKind.PAIR_DUMBBELLS -> "${kg}×2 на $reps"
             LoadKind.BODYWEIGHT -> {
                 if (added != null) "+${formatKg(added)}кг — $reps" else reps
             }
             LoadKind.ADDED_WEIGHT -> {
-                val plus = added ?: set.weightKg
+                val plus = added ?: weightKg
                 "+${formatKg(plus)}кг — $reps"
             }
         }
     }
 
-    private fun formatReps(set: SetEntity): String {
-        val extra = set.extraReps
-        return if (extra != null && extra > 0) "${set.reps}+$extra" else set.reps.toString()
-    }
+    private fun formatReps(reps: Int, extra: Int?): String =
+        if (extra != null && extra > 0) "$reps+$extra" else reps.toString()
 
     fun formatKg(value: Double): String {
         return if (value == value.toLong().toDouble()) {

@@ -45,6 +45,15 @@ interface TemplateDao {
 
     @Query("SELECT COUNT(*) FROM templates")
     suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: TemplateEntity)
+
+    @Update
+    suspend fun update(item: TemplateEntity)
+
+    @Query("SELECT MAX(sortOrder) FROM templates")
+    suspend fun maxSortOrder(): Int?
 }
 
 @Dao
@@ -64,6 +73,12 @@ interface TemplateExerciseDao {
 
     @Update
     suspend fun update(item: TemplateExerciseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<TemplateExerciseEntity>)
+
+    @Query("DELETE FROM template_exercises WHERE templateId = :templateId")
+    suspend fun deleteForTemplate(templateId: String)
 
     @Query("DELETE FROM template_exercises")
     suspend fun deleteAll()
@@ -119,6 +134,21 @@ interface WorkoutExerciseDao {
 
     @Query("SELECT * FROM workout_exercises WHERE id = :id")
     suspend fun get(id: String): WorkoutExerciseEntity?
+
+    @Query(
+        """
+        UPDATE workout_exercises
+        SET isSuperset = :isSuperset, partA = :partA, partB = :partB, nameSnapshot = :name
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun applySuperset(
+        exerciseId: String,
+        isSuperset: Boolean,
+        partA: String?,
+        partB: String?,
+        name: String,
+    )
 
     @Query(
         """

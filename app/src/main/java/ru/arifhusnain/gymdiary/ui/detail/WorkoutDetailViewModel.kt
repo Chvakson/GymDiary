@@ -9,13 +9,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
-import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
 
 class WorkoutDetailViewModel(
     private val repository: GymRepository,
-    settings: SettingsStore,
+    private val settings: SettingsStore,
     private val workoutId: String,
 ) : ViewModel() {
     val detail = repository.observeWorkoutDetail(workoutId).stateIn(
@@ -24,6 +23,7 @@ class WorkoutDetailViewModel(
         null,
     )
     val barWeightKg = settings.barWeightKg
+    val equipment = settings.equipment
 
     private val _copyUndoEvent = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     val copyUndoEvent: SharedFlow<Int> = _copyUndoEvent.asSharedFlow()
@@ -59,8 +59,10 @@ class WorkoutDetailViewModel(
         }
     }
 
-    fun addSet(workoutExerciseId: String, kind: LoadKind) {
-        viewModelScope.launch { repository.addEmptySet(workoutExerciseId, kind) }
+    fun addSet(workoutExerciseId: String) {
+        viewModelScope.launch {
+            repository.addEmptySet(workoutExerciseId)
+        }
     }
 
     fun updateSet(set: SetEntity) {

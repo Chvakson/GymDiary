@@ -6,6 +6,7 @@ import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
 import ru.arifhusnain.gymdiary.ui.detail.WorkoutDetailViewModel
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListViewModel
+import ru.arifhusnain.gymdiary.ui.progress.ProgressViewModel
 import ru.arifhusnain.gymdiary.ui.settings.SettingsViewModel
 import ru.arifhusnain.gymdiary.ui.templates.TemplateEditViewModel
 
@@ -30,6 +31,8 @@ class AppViewModelFactory(
                 TemplateEditViewModel(repository, templateId ?: error("templateId")) as T
             modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
                 SettingsViewModel(settings ?: error("settings")) as T
+            modelClass.isAssignableFrom(ProgressViewModel::class.java) ->
+                ProgressViewModel(repository) as T
             else -> error("Unknown ViewModel ${modelClass.simpleName}")
         }
     }

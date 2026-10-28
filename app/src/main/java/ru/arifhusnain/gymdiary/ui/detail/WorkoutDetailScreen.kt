@@ -1,21 +1,34 @@
 package ru.arifhusnain.gymdiary.ui.detail
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -23,6 +36,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,28 +49,48 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
+import ru.arifhusnain.gymdiary.data.model.EquipmentKind
+import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.data.repository.ExerciseCard
 import ru.arifhusnain.gymdiary.data.repository.HistoryLine
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
+import ru.arifhusnain.gymdiary.ui.bringIntoViewWhenFocused
+import ru.arifhusnain.gymdiary.ui.hideImeOnTapOutside
+import ru.arifhusnain.gymdiary.ui.hideImeOnUserScroll
+import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,13 +98,19 @@ fun WorkoutDetailScreen(
     viewModel: WorkoutDetailViewModel,
     onBack: () -> Unit,
     onOpenTemplates: () -> Unit,
+    onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val detail by viewModel.detail.collectAsStateWithLifecycle()
-    val barWeightKg by viewModel.barWeightKg.collectAsStateWithLifecycle()
+    val equipment by viewModel.equipment.collectAsStateWithLifecycle()
+    val defaultBarKg by viewModel.barWeightKg.collectAsStateWithLifecycle()
     var historyFor by remember { mutableStateOf<ExerciseCard?>(null) }
     var expandedId by remember { mutableStateOf<String?>(null) }
+    var onlyLogged by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val imeActions = rememberHideImeActions()
 
     LaunchedEffect(viewModel) {
         viewModel.copyUndoEvent.collect {
@@ -87,6 +127,7 @@ fun WorkoutDetailScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.systemBars,
         topBar = {
             TopAppBar(
                 title = { Text(detail?.title ?: "Тренировка") },
@@ -98,6 +139,7 @@ fun WorkoutDetailScreen(
                 actions = {
                     AppOverflowMenu(
                         onTemplates = onOpenTemplates,
+                        onProgress = onOpenProgress,
                         onSettings = onOpenSettings,
                     )
                 },
@@ -112,44 +154,176 @@ fun WorkoutDetailScreen(
             }
             return@Scaffold
         }
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(current.exercises, key = { it.workoutExercise.id }) { card ->
-                ExerciseBlock(
-                    card = card,
-                    barWeightKg = barWeightKg,
-                    expanded = expandedId == card.workoutExercise.id,
-                    onToggleExpand = {
-                        expandedId =
-                            if (expandedId == card.workoutExercise.id) null
-                            else card.workoutExercise.id
-                    },
-                    onDone = { viewModel.setDone(card.workoutExercise.id, it) },
-                    onHistory = { historyFor = card },
-                    onCopyLast = { viewModel.copyLast(card.workoutExercise.id) },
-                    onAddSet = { viewModel.addSet(card.workoutExercise.id, it) },
-                    onUpdateSet = viewModel::updateSet,
-                    onDeleteSet = viewModel::deleteSet,
-                    onNote = { viewModel.setNote(card.workoutExercise.id, it) },
-                )
+        var listCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        var stickyOffsetPx by remember { mutableFloatStateOf(0f) }
+        var stickyVisible by remember { mutableStateOf(false) }
+        var stickyHeaderH by remember { mutableFloatStateOf(0f) }
+        var filterBarH by remember { mutableFloatStateOf(0f) }
+        val setBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+        var stickySetIndex by remember { mutableIntStateOf(0) }
+        val visibleExercises = remember(current.exercises, onlyLogged) {
+            if (onlyLogged) current.exercises.filter { it.workoutExercise.isDone } else current.exercises
+        }
+        LaunchedEffect(onlyLogged, visibleExercises.map { it.workoutExercise.id }) {
+            if (expandedId != null && visibleExercises.none { it.workoutExercise.id == expandedId }) {
+                expandedId = null
+                stickyVisible = false
             }
-            item {
-                Spacer(Modifier.height(8.dp))
-                if (current.workout.status == WorkoutStatus.DRAFT) {
-                    Button(
-                        onClick = viewModel::finish,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Завершить") }
-                } else {
-                    OutlinedButton(
-                        onClick = viewModel::reopen,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Вернуть в черновик") }
+        }
+        val expandedCard = visibleExercises.find { it.workoutExercise.id == expandedId }
+        LaunchedEffect(expandedId) {
+            stickyVisible = false
+            stickyOffsetPx = 0f
+            stickySetIndex = 0
+            setBounds.clear()
+        }
+        val filterBarDp = with(LocalDensity.current) { filterBarH.toDp() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .hideImeOnTapOutside(focusManager, keyboard),
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hideImeOnUserScroll()
+                    .onGloballyPositioned { listCoords = it },
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = 16.dp,
+                    top = 16.dp + filterBarDp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(visibleExercises, key = { it.workoutExercise.id }) { card ->
+                    val isExpanded = expandedId == card.workoutExercise.id
+                    ExerciseBlock(
+                        card = card,
+                        equipment = equipment,
+                        defaultBarKg = defaultBarKg,
+                        expanded = isExpanded,
+                        onToggleExpand = {
+                            expandedId =
+                                if (expandedId == card.workoutExercise.id) null
+                                else card.workoutExercise.id
+                        },
+                        onDone = { viewModel.setDone(card.workoutExercise.id, it) },
+                        onHistory = { historyFor = card },
+                        onCopyLast = { viewModel.copyLast(card.workoutExercise.id) },
+                        onAddSet = { viewModel.addSet(card.workoutExercise.id) },
+                        onUpdateSet = viewModel::updateSet,
+                        onDeleteSet = viewModel::deleteSet,
+                        onNote = { viewModel.setNote(card.workoutExercise.id, it) },
+                        imeActions = imeActions,
+                        onLeaveViewport = { if (isExpanded) stickyVisible = false },
+                        onSetInViewport = { index, coords ->
+                            val list = listCoords
+                            if (isExpanded && list != null && list.isAttached && coords.isAttached) {
+                                val box = list.localBoundingBoxOf(coords, clipBounds = false)
+                                setBounds[index] = box.top to box.bottom
+                                stickySetIndex =
+                                    pickStickySetIndex(
+                                        setBounds,
+                                        filterBarH + stickyHeaderH + stickyOffsetPx,
+                                    )
+                            }
+                        },
+                        onCardInViewport = { coords ->
+                            val list = listCoords
+                            if (!isExpanded || list == null || !list.isAttached || !coords.isAttached) {
+                                if (isExpanded) stickyVisible = false
+                            } else {
+                                val box = list.localBoundingBoxOf(coords, clipBounds = false)
+                                val headerH = stickyHeaderH
+                                stickyVisible = box.bottom > filterBarH && box.top < filterBarH
+                                stickyOffsetPx =
+                                    if (headerH > 0f) {
+                                        minOf(0f, box.bottom - filterBarH - headerH)
+                                    } else {
+                                        0f
+                                    }
+                                stickySetIndex = pickStickySetIndex(
+                                    setBounds,
+                                    filterBarH + headerH + stickyOffsetPx,
+                                )
+                            }
+                        },
+                    )
+                }
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    if (current.workout.status == WorkoutStatus.DRAFT) {
+                        Button(
+                            onClick = viewModel::finish,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Завершить") }
+                    } else {
+                        OutlinedButton(
+                            onClick = viewModel::reopen,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Вернуть в черновик") }
+                    }
+                }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .zIndex(2f)
+                    .onGloballyPositioned { filterBarH = it.size.height.toFloat() },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Показать выполненные",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Switch(
+                        checked = onlyLogged,
+                        onCheckedChange = { onlyLogged = it },
+                    )
+                }
+            }
+            if (stickyVisible && expandedCard != null) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = filterBarDp)
+                        .padding(horizontal = 16.dp)
+                        .zIndex(1f)
+                        .offset { IntOffset(0, stickyOffsetPx.toInt()) }
+                        .onGloballyPositioned { stickyHeaderH = it.size.height.toFloat() },
+                    shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                ) {
+                    ExerciseHeaderRow(
+                        name = expandedCard.workoutExercise.nameSnapshot,
+                        done = expandedCard.workoutExercise.isDone,
+                        expanded = true,
+                        showSummary = false,
+                        setLabel = if (stickySetIndex > 0) "Подход $stickySetIndex" else null,
+                        onDone = { viewModel.setDone(expandedCard.workoutExercise.id, it) },
+                        onToggleExpand = { expandedId = null },
+                        onHistory = { historyFor = expandedCard },
+                        onAddSet = { viewModel.addSet(expandedCard.workoutExercise.id) },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
                 }
             }
         }
@@ -167,75 +341,74 @@ fun WorkoutDetailScreen(
 @Composable
 private fun ExerciseBlock(
     card: ExerciseCard,
-    barWeightKg: Double,
+    equipment: List<EquipmentPreset>,
+    defaultBarKg: Double,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onDone: (Boolean) -> Unit,
     onHistory: () -> Unit,
     onCopyLast: () -> Unit,
-    onAddSet: (LoadKind) -> Unit,
+    onAddSet: () -> Unit,
     onUpdateSet: (SetEntity) -> Unit,
     onDeleteSet: (SetEntity) -> Unit,
     onNote: (String?) -> Unit,
+    imeActions: KeyboardActions,
+    onCardInViewport: (LayoutCoordinates) -> Unit = {},
+    onSetInViewport: (Int, LayoutCoordinates) -> Unit = { _, _ -> },
+    onLeaveViewport: () -> Unit = {},
 ) {
-    Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, onClick = onToggleExpand) {
+    DisposableEffect(expanded) {
+        onDispose {
+            if (expanded) onLeaveViewport()
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        tonalElevation = 1.dp,
+        modifier = if (expanded) {
+            Modifier.onGloballyPositioned(onCardInViewport)
+        } else {
+            Modifier
+        },
+    ) {
         Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Checkbox(
-                    checked = card.workoutExercise.isDone,
-                    onCheckedChange = onDone,
-                )
-                Column(Modifier.weight(1f).padding(top = 10.dp)) {
-                    Text(
-                        card.workoutExercise.nameSnapshot,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    card.stackedHistory.forEach { line ->
-                        Text(
-                            line.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (line.isCurrentWorkout) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    if (card.stackedHistory.isEmpty()) {
-                        Text(
-                            "пока нет строк",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
-                IconButton(onClick = onHistory) {
-                    Icon(Icons.Outlined.History, contentDescription = "Вся история")
-                }
-            }
+            ExerciseHeaderRow(
+                name = card.workoutExercise.nameSnapshot,
+                done = card.workoutExercise.isDone,
+                expanded = expanded,
+                showSummary = !expanded,
+                summaryLines = Notation.formatSetLines(card.currentSets),
+                onDone = onDone,
+                onToggleExpand = onToggleExpand,
+                onHistory = onHistory,
+            )
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "как в заметке: ${card.currentLine.ifBlank { "—" }}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onCopyLast) { Text("Как в прошлый раз") }
-                    OutlinedButton(onClick = { onAddSet(LoadKind.BAR) }) { Text("Ещё подход") }
+                    OutlinedButton(onClick = onCopyLast) {
+                        Text("Как в прошлый раз", maxLines = 1, softWrap = false)
+                    }
+                    OutlinedButton(onClick = onAddSet) {
+                        Text("Ещё подход", maxLines = 1, softWrap = false)
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
-                card.currentSets.forEach { set ->
-                    SetEditor(
-                        set = set,
-                        barWeightKg = barWeightKg,
-                        onChange = onUpdateSet,
-                        onDelete = { onDeleteSet(set) },
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    card.currentSets.forEachIndexed { index, set ->
+                        SetEditor(
+                            index = index + 1,
+                            set = set,
+                            isSuperset = card.workoutExercise.isSuperset,
+                            partA = card.workoutExercise.partA ?: "A",
+                            partB = card.workoutExercise.partB ?: "B",
+                            equipment = equipment,
+                            defaultBarKg = defaultBarKg,
+                            onChange = onUpdateSet,
+                            onDelete = { onDeleteSet(set) },
+                            imeActions = imeActions,
+                            onPositioned = { onSetInViewport(index + 1, it) },
+                        )
+                    }
                 }
                 var note by remember(card.workoutExercise.id, card.workoutExercise.notes) {
                     mutableStateOf(card.workoutExercise.notes.orEmpty())
@@ -246,12 +419,98 @@ private fun ExerciseBlock(
                         note = it
                         onNote(it)
                     },
-                    label = { Text("Пометка (плечо…)") },
+                    label = { Text("Комментарий") },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = 8.dp)
+                        .bringIntoViewWhenFocused(),
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = imeActions,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExerciseHeaderRow(
+    name: String,
+    done: Boolean,
+    expanded: Boolean,
+    showSummary: Boolean,
+    summaryLines: List<String> = emptyList(),
+    setLabel: String? = null,
+    onDone: (Boolean) -> Unit,
+    onToggleExpand: () -> Unit,
+    onHistory: () -> Unit,
+    onAddSet: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(verticalAlignment = Alignment.Top, modifier = modifier.fillMaxWidth()) {
+        Checkbox(
+            checked = done,
+            onCheckedChange = onDone,
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(top = 10.dp)
+                .clickable(onClick = onToggleExpand),
+        ) {
+            Text(
+                name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (setLabel != null) {
+                Text(
+                    setLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (showSummary) {
+                if (summaryLines.isEmpty()) {
+                    Text(
+                        "сегодня нет подходов",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                } else {
+                    Column(Modifier.padding(top = 4.dp)) {
+                        summaryLines.forEach { line ->
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        IconButton(onClick = onToggleExpand) {
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+            )
+        }
+        IconButton(onClick = onHistory) {
+            Icon(Icons.Outlined.History, contentDescription = "Вся история")
+        }
+        if (onAddSet != null) {
+            FilledTonalIconButton(onClick = onAddSet, shape = CircleShape) {
+                Icon(Icons.Outlined.Add, contentDescription = "Ещё подход")
             }
         }
     }
@@ -259,114 +518,279 @@ private fun ExerciseBlock(
 
 @Composable
 private fun SetEditor(
+    index: Int,
     set: SetEntity,
-    barWeightKg: Double,
+    isSuperset: Boolean,
+    partA: String,
+    partB: String,
+    equipment: List<EquipmentPreset>,
+    defaultBarKg: Double,
     onChange: (SetEntity) -> Unit,
     onDelete: () -> Unit,
+    imeActions: KeyboardActions,
+    onPositioned: (LayoutCoordinates) -> Unit = {},
 ) {
-    var kindMenu by remember { mutableStateOf(false) }
-    val isBar = set.loadKind == LoadKind.BAR
-    Column(Modifier.padding(vertical = 6.dp)) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 3.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned(onPositioned),
+    ) {
+        Column(Modifier.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (isBar) {
-                val initialPlates =
-                    if (set.weightKg == 0.0) ""
-                    else Notation.formatKg((set.weightKg - barWeightKg).coerceAtLeast(0.0))
-                var platesText by remember(set.id) { mutableStateOf(initialPlates) }
-                val livePlates = platesText.replace(',', '.').toDoubleOrNull() ?: 0.0
-                OutlinedTextField(
-                    value = platesText,
-                    onValueChange = { raw ->
-                        val text = raw.replace(',', '.')
-                        platesText = text
-                        val p = text.toDoubleOrNull() ?: 0.0
-                        onChange(set.copy(weightKg = barWeightKg + p))
-                    },
-                    label = { Text("блины, кг") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
+            Text(
+                "$index",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalIconButton(onClick = onDelete, shape = CircleShape) {
+                Icon(Icons.Outlined.Close, contentDescription = "Удалить подход")
+            }
+        }
+        MovementBlock(
+            title = if (isSuperset) partA else null,
+            setId = set.id,
+            side = "a",
+            weightKg = set.weightKg,
+            loadKind = set.loadKind,
+            reps = set.reps,
+            extraReps = set.extraReps,
+            barKg = set.barKg,
+            equipmentId = set.equipmentId,
+            equipment = equipment,
+            defaultBarKg = defaultBarKg,
+            onWeightKind = { w, kind, bar, eqId ->
+                onChange(set.copy(weightKg = w, loadKind = kind, barKg = bar, equipmentId = eqId))
+            },
+            onReps = { r, extra -> onChange(set.copy(reps = r, extraReps = extra)) },
+            imeActions = imeActions,
+        )
+        if (isSuperset) {
+            Spacer(Modifier.height(8.dp))
+            MovementBlock(
+                title = partB,
+                setId = set.id,
+                side = "b",
+                weightKg = set.bWeightKg ?: 0.0,
+                loadKind = set.bLoadKind ?: LoadKind.MACHINE,
+                reps = set.bReps ?: 0,
+                extraReps = null,
+                barKg = set.bBarKg,
+                equipmentId = set.bEquipmentId,
+                equipment = equipment,
+                defaultBarKg = defaultBarKg,
+                onWeightKind = { w, kind, bar, eqId ->
+                    onChange(
+                        set.copy(
+                            bWeightKg = w,
+                            bLoadKind = kind,
+                            bBarKg = bar,
+                            bEquipmentId = eqId,
+                            bReps = set.bReps ?: 0,
+                        ),
+                    )
+                },
+                onReps = { r, _ -> onChange(set.copy(bReps = r)) },
+                imeActions = imeActions,
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun MovementBlock(
+    title: String?,
+    setId: String,
+    side: String,
+    weightKg: Double,
+    loadKind: LoadKind,
+    reps: Int,
+    extraReps: Int?,
+    barKg: Double?,
+    equipmentId: String?,
+    equipment: List<EquipmentPreset>,
+    defaultBarKg: Double,
+    onWeightKind: (Double, LoadKind, Double?, String?) -> Unit,
+    onReps: (Int, Int?) -> Unit,
+    imeActions: KeyboardActions,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val matched = equipment.find { it.id == equipmentId }
+        ?: matchEquipment(equipment, loadKind, barKg, defaultBarKg)
+    val useBar = matched?.kind == EquipmentKind.BAR ||
+        (matched == null && (loadKind == LoadKind.BAR || barKg != null))
+    val selectedBarKg = when {
+        useBar && matched != null -> matched.kg
+        useBar && barKg != null -> barKg
+        useBar -> defaultBarKg
+        else -> 0.0
+    }
+    val otherKind =
+        if (matched?.pair == true || loadKind == LoadKind.PAIR_DUMBBELLS) {
+            LoadKind.PAIR_DUMBBELLS
+        } else {
+            LoadKind.MACHINE
+        }
+    val typedKg = if (useBar) (weightKg - selectedBarKg).coerceAtLeast(0.0) else weightKg
+    var weightText by remember(setId, side, useBar) {
+        mutableStateOf(if (typedKg == 0.0) "" else Notation.formatKg(typedKg))
+    }
+    val liveTyped = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    Column {
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = weightText,
+                onValueChange = { raw ->
+                    val text = raw.replace(',', '.')
+                    weightText = text
+                    val p = text.toDoubleOrNull() ?: 0.0
+                    if (useBar) {
+                        onWeightKind(selectedBarKg + p, LoadKind.BAR, selectedBarKg, matched?.id)
+                    } else {
+                        onWeightKind(p, otherKind, null, matched?.id)
+                    }
+                },
+                label = { FieldLabel("вес") },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = imeActions,
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .bringIntoViewWhenFocused(),
+            )
+            if (useBar) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "итого ${Notation.formatKg(barWeightKg + livePlates)}кг",
+                    "итого ${Notation.formatKg(selectedBarKg + liveTyped)}кг",
                     style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.weight(1f),
-                )
-            } else {
-                NumberField(
-                    fieldKey = set.id to "kg",
-                    initial = set.weightKg.takeIf { it != 0.0 }?.let { Notation.formatKg(it) }.orEmpty(),
-                    label = "кг",
-                    modifier = Modifier.weight(1f),
-                    onNumber = { onChange(set.copy(weightKg = it ?: 0.0)) },
                 )
             }
             Spacer(Modifier.width(8.dp))
+            val repsInitial = when {
+                extraReps != null && extraReps > 0 -> "${reps}+$extraReps"
+                reps != 0 -> reps.toString()
+                else -> ""
+            }
             NumberField(
-                fieldKey = set.id to "reps",
-                initial = set.reps.takeIf { it != 0 }?.toString().orEmpty(),
-                label = "повт.",
-                modifier = Modifier.weight(1f),
-                integer = true,
-                onNumber = { onChange(set.copy(reps = it?.toInt() ?: 0)) },
-            )
-            Spacer(Modifier.width(8.dp))
-            NumberField(
-                fieldKey = set.id to "extra",
-                initial = set.extraReps?.toString().orEmpty(),
-                label = "+повт",
-                modifier = Modifier.weight(0.8f),
-                integer = true,
-                onNumber = { onChange(set.copy(extraReps = it?.toInt()?.takeIf { n -> n > 0 })) },
+                fieldKey = setId to "${side}reps",
+                initial = repsInitial,
+                label = "повт",
+                placeholder = "12+1",
+                keyboardType = KeyboardType.Text,
+                imeActions = imeActions,
+                modifier = Modifier
+                    .weight(1f)
+                    .bringIntoViewWhenFocused(),
+                onText = { text ->
+                    val plus = Regex("""^(\d+)\s*\+\s*(\d+)$""").find(text.trim())
+                    if (plus != null) {
+                        onReps(plus.groupValues[1].toInt(), plus.groupValues[2].toInt())
+                    } else {
+                        onReps(text.toIntOrNull() ?: 0, null)
+                    }
+                },
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 4.dp),
         ) {
-            BoxWithKind(set.loadKind, onClick = { kindMenu = true })
-            DropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
-                LoadKind.entries.forEach { kind ->
+            if (!useBar && matched?.pair == true) {
+                Text(
+                    "×2",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            FilterChip(
+                selected = matched != null,
+                onClick = { menu = true },
+                label = {
+                    Text(
+                        matched?.chipLabel()
+                            ?: if (useBar) {
+                                "Гриф ${Notation.formatKg(selectedBarKg)}кг"
+                            } else {
+                                "снаряд"
+                            },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                equipment.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text(kindLabel(kind)) },
+                        text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
                         onClick = {
-                            onChange(set.copy(loadKind = kind))
-                            kindMenu = false
+                            if (item.kind == EquipmentKind.BAR) {
+                                val plates = if (useBar) typedKg else 0.0
+                                onWeightKind(item.kg + plates, LoadKind.BAR, item.kg, item.id)
+                            } else {
+                                val kind =
+                                    if (item.pair) LoadKind.PAIR_DUMBBELLS else LoadKind.MACHINE
+                                val keep = if (useBar) liveTyped else typedKg
+                                onWeightKind(keep, kind, null, item.id)
+                            }
+                            menu = false
                         },
                     )
                 }
             }
-            if (!isBar) {
-                Spacer(Modifier.width(8.dp))
-                NumberField(
-                    fieldKey = set.id to "added",
-                    initial = set.addedWeightKg?.let { Notation.formatKg(it) }.orEmpty(),
-                    label = "+кг",
-                    modifier = Modifier.weight(1f),
-                    onNumber = { onChange(set.copy(addedWeightKg = it)) },
-                )
-            }
-            TextButton(onClick = onDelete) { Text("×") }
         }
     }
 }
 
-@Composable
-private fun BoxWithKind(kind: LoadKind, onClick: () -> Unit) {
-    FilterChip(
-        selected = true,
-        onClick = onClick,
-        label = { Text(kindLabel(kind)) },
-    )
+private fun pickStickySetIndex(
+    bounds: Map<Int, Pair<Float, Float>>,
+    pinY: Float,
+): Int {
+    if (bounds.isEmpty()) return 0
+    val covering = bounds.filter { (_, r) -> r.first <= pinY && r.second > pinY }
+    if (covering.isNotEmpty()) return covering.keys.min()
+    val passed = bounds.filter { it.value.second <= pinY }
+    if (passed.isNotEmpty()) return passed.keys.max()
+    return bounds.keys.min()
 }
 
-private fun kindLabel(kind: LoadKind): String = when (kind) {
-    LoadKind.BAR -> "гриф"
-    LoadKind.SINGLE_DUMBBELL -> "по N"
-    LoadKind.PAIR_DUMBBELLS -> "N×2"
-    LoadKind.BODYWEIGHT -> "тело"
-    LoadKind.ADDED_WEIGHT -> "+кг"
+private fun matchEquipment(
+    equipment: List<EquipmentPreset>,
+    loadKind: LoadKind,
+    barKg: Double?,
+    defaultBarKg: Double,
+): EquipmentPreset? {
+    if (loadKind != LoadKind.BAR && barKg == null) return null
+    val kg = barKg ?: defaultBarKg
+    return equipment.find { it.kind == EquipmentKind.BAR && it.kg == kg }
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
 }
 
 @Composable
@@ -375,8 +799,11 @@ private fun NumberField(
     initial: String,
     label: String,
     modifier: Modifier = Modifier,
-    integer: Boolean = false,
-    onNumber: (Double?) -> Unit,
+    placeholder: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Decimal,
+    imeActions: KeyboardActions = KeyboardActions.Default,
+    onNumber: ((Double?) -> Unit)? = null,
+    onText: ((String) -> Unit)? = null,
 ) {
     var text by remember(fieldKey) { mutableStateOf(initial) }
     OutlinedTextField(
@@ -384,18 +811,19 @@ private fun NumberField(
         onValueChange = { raw ->
             val normalized = raw.replace(',', '.')
             text = normalized
-            if (normalized.isBlank()) {
-                onNumber(null)
-                return@OutlinedTextField
-            }
-            if (integer) {
-                normalized.toIntOrNull()?.let { onNumber(it.toDouble()) }
-            } else {
-                normalized.toDoubleOrNull()?.let(onNumber)
+            onText?.invoke(normalized)
+            if (onNumber != null) {
+                if (normalized.isBlank()) onNumber(null)
+                else normalized.toDoubleOrNull()?.let(onNumber)
             }
         },
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        label = { FieldLabel(label) },
+        placeholder = placeholder?.let { hint -> { FieldLabel(hint) } },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = imeActions,
         singleLine = true,
         modifier = modifier,
     )
@@ -421,7 +849,15 @@ private fun HistoryDialog(
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.padding(top = 8.dp),
                         )
-                        Text(line.text, style = MaterialTheme.typography.bodyMedium)
+                        line.setLines.forEach { setLine ->
+                            Text(
+                                setLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
