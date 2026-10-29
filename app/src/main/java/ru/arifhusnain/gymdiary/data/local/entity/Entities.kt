@@ -57,7 +57,7 @@ data class TemplateExerciseEntity(
             entity = TemplateEntity::class,
             parentColumns = ["id"],
             childColumns = ["templateId"],
-            onDelete = ForeignKey.RESTRICT,
+            onDelete = ForeignKey.SET_NULL,
         ),
     ],
     indices = [Index("templateId"), Index("epochDay")],
@@ -65,7 +65,7 @@ data class TemplateExerciseEntity(
 data class WorkoutEntity(
     @PrimaryKey val id: String,
     val epochDay: Long,
-    val templateId: String,
+    val templateId: String?,
     val templateNameSnapshot: String,
     val status: WorkoutStatus,
     val notes: String?,

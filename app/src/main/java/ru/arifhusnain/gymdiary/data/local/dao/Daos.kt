@@ -54,6 +54,9 @@ interface TemplateDao {
 
     @Query("SELECT MAX(sortOrder) FROM templates")
     suspend fun maxSortOrder(): Int?
+
+    @Query("DELETE FROM templates WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Dao
@@ -109,6 +112,18 @@ interface WorkoutDao {
 
     @Query("SELECT * FROM workouts WHERE epochDay = :epochDay AND templateId = :templateId LIMIT 1")
     suspend fun getByDateAndTemplate(epochDay: Long, templateId: String): WorkoutEntity?
+
+    @Query("UPDATE workouts SET templateId = NULL WHERE templateId = :templateId")
+    suspend fun unlinkTemplate(templateId: String)
+
+    @Query(
+        """
+        SELECT * FROM workouts
+        WHERE epochDay BETWEEN :fromDay AND :toDay
+        ORDER BY epochDay ASC, startedAtMillis ASC
+        """,
+    )
+    suspend fun getInPeriod(fromDay: Long, toDay: Long): List<WorkoutEntity>
 }
 
 @Dao
@@ -134,6 +149,11 @@ interface WorkoutExerciseDao {
 
     @Query("SELECT * FROM workout_exercises WHERE id = :id")
     suspend fun get(id: String): WorkoutExerciseEntity?
+
+    @Query(
+        "SELECT * FROM workout_exercises WHERE workoutId IN (:workoutIds) ORDER BY orderIndex",
+    )
+    suspend fun forWorkouts(workoutIds: List<String>): List<WorkoutExerciseEntity>
 
     @Query(
         """

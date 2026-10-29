@@ -19,7 +19,7 @@ class ProgressViewModel(
     val snapshot = repository.observeProgress().stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        ProgressSnapshot(0, 0, emptyList(), emptyList()),
+        ProgressSnapshot(0, 0, emptyList()),
     )
 
     private val selectedId = MutableStateFlow<String?>(null)
@@ -29,9 +29,9 @@ class ProgressViewModel(
             ?: snap.exercises.firstOrNull()?.id
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val weightSeries = selectedExerciseId.flatMapLatest { id ->
+    val series = selectedExerciseId.flatMapLatest { id ->
         if (id == null) flowOf(emptyList())
-        else repository.observeWeightHistory(id)
+        else repository.observeExerciseHistory(id)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun selectExercise(id: String) {

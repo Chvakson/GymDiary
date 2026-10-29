@@ -32,6 +32,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,15 +42,23 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import ru.arifhusnain.gymdiary.data.exporting.WorkoutExcelShare
 import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.data.repository.WorkoutListItem
@@ -56,6 +66,7 @@ import ru.arifhusnain.gymdiary.domain.Dates
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +82,11 @@ fun WorkoutListScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val workouts = ui.items
     val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var showPicker by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<WorkoutListItem?>(null) }
 
     Scaffold(
@@ -83,10 +98,12 @@ fun WorkoutListScreen(
                         onTemplates = onOpenTemplates,
                         onProgress = onOpenProgress,
                         onSettings = onOpenSettings,
+                        onExportExcel = { showExport = true },
                     )
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = {
             FloatingActionButton(
@@ -113,15 +130,44 @@ fun WorkoutListScreen(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
+            var filterBarH by remember { mutableFloatStateOf(0f) }
+            val filterBarDp = with(LocalDensity.current) { filterBarH.toDp() }
+            Box(
+                Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp + filterBarDp,
+                        bottom = 96.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(workouts, key = { it.id }) { item ->
+                        WorkoutCard(
+                            item = item,
+                            onClick = { onOpenWorkout(item.id) },
+                            onLongClick = { pendingDelete = item },
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .zIndex(1f)
+                        .onGloballyPositioned { filterBarH = it.size.height.toFloat() },
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                    ) {
                         SortHeader(
                             title = "Дата",
                             active = ui.sortField == WorkoutSortField.DATE,
@@ -145,13 +191,6 @@ fun WorkoutListScreen(
                         )
                     }
                 }
-                items(workouts, key = { it.id }) { item ->
-                    WorkoutCard(
-                        item = item,
-                        onClick = { onOpenWorkout(item.id) },
-                        onLongClick = { pendingDelete = item },
-                    )
-                }
             }
         }
     }
@@ -167,6 +206,24 @@ fun WorkoutListScreen(
             onEdit = { id ->
                 showPicker = false
                 onEditTemplate(id)
+            },
+        )
+    }
+
+    if (showExport) {
+        ExportPeriodDialog(
+            onDismiss = { showExport = false },
+            onExport = { fromDay, toDay ->
+                showExport = false
+                viewModel.exportExcel(fromDay, toDay) { spreadsheet ->
+                    if (spreadsheet == null) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Нет тренировок за этот период")
+                        }
+                    } else {
+                        WorkoutExcelShare.writeAndShare(context, spreadsheet)
+                    }
+                }
             },
         )
     }
@@ -358,3 +415,83 @@ private fun TemplatePickerSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExportPeriodDialog(
+    onDismiss: () -> Unit,
+    onExport: (fromDay: Long, toDay: Long) -> Unit,
+) {
+    val today = Dates.todayEpochDay()
+    var fromDay by remember {
+        mutableStateOf(LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay())
+    }
+    var toDay by remember { mutableStateOf(today) }
+    var picking by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Выгрузить в Excel") },
+        text = {
+            Column {
+                Text(
+                    "Выбери период тренировок",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { picking = "from" }) {
+                    Text("С ${Dates.format(fromDay)}")
+                }
+                TextButton(onClick = { picking = "to" }) {
+                    Text("По ${Dates.format(toDay)}")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onExport(fromDay, toDay) }) { Text("Выгрузить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+
+    picking?.let { which ->
+        val initial = if (which == "from") fromDay else toDay
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = epochDayToUtcMillis(initial),
+        )
+        DatePickerDialog(
+            onDismissRequest = { picking = null },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            val day = utcMillisToEpochDay(millis)
+                            if (which == "from") fromDay = day else toDay = day
+                        }
+                        picking = null
+                    },
+                ) { Text("ОК") }
+            },
+            dismissButton = {
+                TextButton(onClick = { picking = null }) { Text("Отмена") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+private fun epochDayToUtcMillis(epochDay: Long): Long =
+    Instant.ofEpochMilli(epochDay * 86_400_000)
+        .atZone(ZoneId.of("UTC"))
+        .toInstant()
+        .toEpochMilli()
+
+private fun utcMillisToEpochDay(millis: Long): Long =
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.of("UTC"))
+        .toLocalDate()
+        .toEpochDay()
+

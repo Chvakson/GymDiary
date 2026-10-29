@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.repository.WorkoutListItem
+import ru.arifhusnain.gymdiary.data.repository.WorkoutSpreadsheet
 import ru.arifhusnain.gymdiary.domain.Dates
 
 enum class WorkoutSortField { DATE, WEEKDAY, NAME }
@@ -83,6 +84,20 @@ class WorkoutListViewModel(
         viewModelScope.launch {
             val id = repository.createTemplate(name)
             onCreated(id)
+        }
+    }
+
+    fun deleteTemplate(id: String) {
+        viewModelScope.launch { repository.deleteTemplate(id) }
+    }
+
+    fun exportExcel(
+        fromDay: Long,
+        toDay: Long,
+        onResult: (WorkoutSpreadsheet?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            onResult(repository.buildWorkoutSpreadsheet(fromDay, toDay))
         }
     }
 }

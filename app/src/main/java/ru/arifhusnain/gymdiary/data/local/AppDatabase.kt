@@ -29,7 +29,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
         WorkoutExerciseEntity::class,
         SetEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -52,7 +52,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         private fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "gymdiary.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }
@@ -82,5 +82,46 @@ private val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE sets ADD COLUMN equipmentId TEXT")
         db.execSQL("ALTER TABLE sets ADD COLUMN bEquipmentId TEXT")
+    }
+}
+
+private val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workouts_new` (
+                `id` TEXT NOT NULL,
+                `epochDay` INTEGER NOT NULL,
+                `templateId` TEXT,
+                `templateNameSnapshot` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `notes` TEXT,
+                `startedAtMillis` INTEGER NOT NULL,
+                `finishedAtMillis` INTEGER,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`templateId`) REFERENCES `templates`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `workouts_new` (
+                `id`, `epochDay`, `templateId`, `templateNameSnapshot`,
+                `status`, `notes`, `startedAtMillis`, `finishedAtMillis`
+            )
+            SELECT
+                `id`, `epochDay`, `templateId`, `templateNameSnapshot`,
+                `status`, `notes`, `startedAtMillis`, `finishedAtMillis`
+            FROM `workouts`
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `workouts`")
+        db.execSQL("ALTER TABLE `workouts_new` RENAME TO `workouts`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_workouts_templateId` ON `workouts` (`templateId`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_workouts_epochDay` ON `workouts` (`epochDay`)",
+        )
     }
 }

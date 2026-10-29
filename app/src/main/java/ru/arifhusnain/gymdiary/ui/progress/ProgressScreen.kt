@@ -8,13 +8,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -23,14 +23,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.arifhusnain.gymdiary.data.repository.ProgressPoint
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 
@@ -44,8 +49,14 @@ fun ProgressScreen(
 ) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val selectedId by viewModel.selectedExerciseId.collectAsStateWithLifecycle()
-    val series by viewModel.weightSeries.collectAsStateWithLifecycle()
+    val series by viewModel.series.collectAsStateWithLifecycle()
     val selectedName = snapshot.exercises.find { it.id == selectedId }?.name.orEmpty()
+    var selectedPoint by remember { mutableStateOf<ProgressPoint?>(null) }
+    val selectedIndex = selectedPoint?.let { point ->
+        series.indexOfFirst {
+            it.epochDay == point.epochDay && it.setLines == point.setLines
+        }.takeIf { it >= 0 }
+    }
 
     Scaffold(
         topBar = {
@@ -91,43 +102,12 @@ fun ProgressScreen(
                 Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            "По шаблонам",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (snapshot.byTemplate.isEmpty()) {
-                            Text(
-                                "Пока нет тренировок",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        } else {
-                            BarChart(
-                                values = snapshot.byTemplate.map { it.count.toFloat() },
-                                labels = snapshot.byTemplate.map { it.name },
-                            )
-                            snapshot.byTemplate.forEach { row ->
-                                Text(
-                                    "${row.name}: ${row.count}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "Вес по упражнениям",
+                            "Вес и повторы",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "Максимальный вес подхода за тренировку.",
+                            "Максимальный вес и сумма повторов за тренировку. Нажми точку или столбец — детали.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -144,7 +124,10 @@ fun ProgressScreen(
                                 snapshot.exercises.take(16).forEach { ex ->
                                     FilterChip(
                                         selected = ex.id == selectedId,
-                                        onClick = { viewModel.selectExercise(ex.id) },
+                                        onClick = {
+                                            selectedPoint = null
+                                            viewModel.selectExercise(ex.id)
+                                        },
                                         label = {
                                             Text(
                                                 ex.name,
@@ -163,27 +146,54 @@ fun ProgressScreen(
                             )
                             if (series.isEmpty()) {
                                 Text(
-                                    "Нет весов в подходах",
+                                    "Нет подходов в истории",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                             } else {
+                                Text(
+                                    "Вес, кг",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
                                 LineChart(
-                                    values = series.map { it.kg.toFloat() },
+                                    values = series.map { it.maxKg.toFloat() },
                                     labels = series.map { it.dateLabel },
+                                    selectedIndex = selectedIndex,
+                                    onPointClick = { index -> selectedPoint = series[index] },
+                                )
+                                Text(
+                                    "Повторы",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                                BarChart(
+                                    values = series.map { it.totalReps.toFloat() },
+                                    labels = series.map { it.dateLabel },
+                                    selectedIndex = selectedIndex,
+                                    onPointClick = { index -> selectedPoint = series[index] },
                                 )
                                 val last = series.last()
                                 val first = series.first()
-                                val delta = last.kg - first.kg
-                                val deltaText = when {
+                                val deltaKg = last.maxKg - first.maxKg
+                                val deltaReps = last.totalReps - first.totalReps
+                                val kgText = when {
                                     series.size < 2 -> "одна точка"
-                                    delta > 0 -> "+${Notation.formatKg(delta)} кг"
-                                    delta < 0 -> "${Notation.formatKg(delta)} кг"
-                                    else -> "без изменения"
+                                    deltaKg > 0 -> "+${Notation.formatKg(deltaKg)} кг"
+                                    deltaKg < 0 -> "${Notation.formatKg(deltaKg)} кг"
+                                    else -> "вес без изменения"
+                                }
+                                val repsText = when {
+                                    series.size < 2 -> ""
+                                    deltaReps > 0 -> " · +$deltaReps повт."
+                                    deltaReps < 0 -> " · $deltaReps повт."
+                                    else -> " · повторы без изменения"
                                 }
                                 Text(
-                                    "Сейчас ${Notation.formatKg(last.kg)} кг · $deltaText",
+                                    "Сейчас ${Notation.formatKg(last.maxKg)} кг, ${last.totalReps} повт. · $kgText$repsText",
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
@@ -193,6 +203,34 @@ fun ProgressScreen(
                 }
             }
         }
+    }
+
+    selectedPoint?.let { point ->
+        AlertDialog(
+            onDismissRequest = { selectedPoint = null },
+            title = { Text("${point.dateLabel} ${point.weekdayLabel}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Вес (макс): ${formatKgLine(point.maxKg)}")
+                    Text("Повторы в лучшем: ${point.repsAtMax}")
+                    Text("Всего повторов: ${point.totalReps}")
+                    Text("Подходов: ${point.setCount}")
+                    Text("Объём: ${Notation.formatKg(point.volumeKg)}")
+                    if (point.setLines.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        point.setLines.forEach { line ->
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedPoint = null }) { Text("ОК") }
+            },
+        )
     }
 }
 
@@ -217,3 +255,6 @@ private fun StatCard(
         }
     }
 }
+
+private fun formatKgLine(kg: Double): String =
+    if (kg <= 0.0) "свой вес" else "${Notation.formatKg(kg)} кг"

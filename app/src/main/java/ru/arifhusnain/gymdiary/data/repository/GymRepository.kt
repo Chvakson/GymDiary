@@ -3,6 +3,7 @@ package ru.arifhusnain.gymdiary.data.repository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import ru.arifhusnain.gymdiary.data.exporting.ExcelSpreadsheet
 import ru.arifhusnain.gymdiary.data.local.AppDatabase
 import ru.arifhusnain.gymdiary.data.local.entity.ExerciseEntity
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
@@ -51,15 +52,16 @@ data class WorkoutDetail(
     val exercises: List<ExerciseCard>,
 )
 
-data class TemplateCount(
-    val name: String,
-    val count: Int,
-)
-
-data class WeightPoint(
+data class ProgressPoint(
     val epochDay: Long,
     val dateLabel: String,
-    val kg: Double,
+    val weekdayLabel: String,
+    val maxKg: Double,
+    val repsAtMax: Int,
+    val totalReps: Int,
+    val volumeKg: Double,
+    val setCount: Int,
+    val setLines: List<String>,
 )
 
 data class ProgressExercise(
@@ -70,8 +72,12 @@ data class ProgressExercise(
 data class ProgressSnapshot(
     val workoutCount: Int,
     val doneCount: Int,
-    val byTemplate: List<TemplateCount>,
     val exercises: List<ProgressExercise>,
+)
+
+data class WorkoutSpreadsheet(
+    val xml: String,
+    val fileName: String,
 )
 
 class GymRepository(private val db: AppDatabase) {
@@ -312,6 +318,12 @@ class GymRepository(private val db: AppDatabase) {
         return id
     }
 
+    suspend fun deleteTemplate(templateId: String) {
+        templateExercises.deleteForTemplate(templateId)
+        workouts.unlinkTemplate(templateId)
+        templates.delete(templateId)
+    }
+
     suspend fun saveTemplate(
         templateId: String,
         name: String,
@@ -341,11 +353,6 @@ class GymRepository(private val db: AppDatabase) {
             workouts.observeAll(),
             workoutExercises.observeAll(),
         ) { allWorkouts, allWe ->
-            val byTemplate = allWorkouts
-                .groupingBy { it.templateNameSnapshot }
-                .eachCount()
-                .map { TemplateCount(Notation.displayTemplateName(it.key), it.value) }
-                .sortedByDescending { it.count }
             val exercises = allWe
                 .sortedBy { it.orderIndex }
                 .distinctBy { it.exerciseId }
@@ -354,12 +361,11 @@ class GymRepository(private val db: AppDatabase) {
             ProgressSnapshot(
                 workoutCount = allWorkouts.size,
                 doneCount = allWorkouts.count { it.status == WorkoutStatus.DONE },
-                byTemplate = byTemplate,
                 exercises = exercises,
             )
         }
 
-    fun observeWeightHistory(exerciseId: String): Flow<List<WeightPoint>> =
+    fun observeExerciseHistory(exerciseId: String): Flow<List<ProgressPoint>> =
         combine(
             workouts.observeAll(),
             workoutExercises.observeAll(),
@@ -371,18 +377,46 @@ class GymRepository(private val db: AppDatabase) {
                 .filter { it.exerciseId == exerciseId }
                 .mapNotNull { we ->
                     val workout = workoutById[we.workoutId] ?: return@mapNotNull null
-                    val maxKg = setsByWe[we.id].orEmpty().maxOfOrNull { set ->
-                        maxOf(set.weightKg, set.bWeightKg ?: 0.0)
-                    } ?: return@mapNotNull null
-                    if (maxKg <= 0.0) return@mapNotNull null
-                    WeightPoint(
+                    val lineSets = setsByWe[we.id].orEmpty().sortedBy { it.orderIndex }
+                    if (lineSets.isEmpty()) return@mapNotNull null
+                    val best = lineSets.maxWithOrNull(
+                        compareBy<SetEntity> { setWorkingKg(it) }
+                            .thenBy { setReps(it) },
+                    ) ?: return@mapNotNull null
+                    ProgressPoint(
                         epochDay = workout.epochDay,
                         dateLabel = Dates.format(workout.epochDay),
-                        kg = maxKg,
+                        weekdayLabel = Dates.weekdayShort(workout.epochDay),
+                        maxKg = setWorkingKg(best),
+                        repsAtMax = setReps(best),
+                        totalReps = lineSets.sumOf { setReps(it) },
+                        volumeKg = lineSets.sumOf { setVolumeKg(it) },
+                        setCount = lineSets.size,
+                        setLines = Notation.formatSetLines(lineSets),
                     )
                 }
                 .sortedBy { it.epochDay }
         }
+
+    private fun setWorkingKg(set: SetEntity): Double {
+        val added = set.addedWeightKg?.takeIf { it != 0.0 }
+        val main = if (added != null) added else set.weightKg
+        return maxOf(main, set.bWeightKg ?: 0.0)
+    }
+
+    private fun setReps(set: SetEntity): Int {
+        val a = set.reps + (set.extraReps ?: 0)
+        val b = set.bReps ?: 0
+        return a + b
+    }
+
+    private fun setVolumeKg(set: SetEntity): Double {
+        val added = set.addedWeightKg?.takeIf { it != 0.0 }
+        val mainKg = if (added != null) added else set.weightKg
+        val aReps = set.reps + (set.extraReps ?: 0)
+        val bReps = set.bReps ?: 0
+        return mainKg * aReps + (set.bWeightKg ?: 0.0) * bReps
+    }
 
     private suspend fun persistExerciseFromTemplate(row: TemplateExerciseEntity) {
         workoutExercises.applySuperset(
@@ -429,6 +463,74 @@ class GymRepository(private val db: AppDatabase) {
                 isCurrentWorkout = we.workoutId == currentWorkoutId,
             )
         }
+    }
+
+    suspend fun buildWorkoutSpreadsheet(fromDay: Long, toDay: Long): WorkoutSpreadsheet? {
+        val start = minOf(fromDay, toDay)
+        val end = maxOf(fromDay, toDay)
+        val periodWorkouts = workouts.getInPeriod(start, end)
+        if (periodWorkouts.isEmpty()) return null
+        val weList = workoutExercises.forWorkouts(periodWorkouts.map { it.id })
+        val weByWorkout = weList.groupBy { it.workoutId }
+        val setList = if (weList.isEmpty()) {
+            emptyList()
+        } else {
+            sets.forWorkoutExercises(weList.map { it.id })
+        }
+        val setsByWe = setList.groupBy { it.workoutExerciseId }
+        val headers = listOf(
+            "Дата",
+            "День",
+            "Тренировка",
+            "Статус",
+            "Упражнение",
+            "Подход",
+            "Запись",
+            "Комментарий",
+        )
+        val rows = mutableListOf<List<String>>()
+        for (workout in periodWorkouts) {
+            val status = if (workout.status == WorkoutStatus.DONE) "завершена" else "не завершена"
+            val date = Dates.format(workout.epochDay)
+            val weekday = Dates.weekdayShort(workout.epochDay)
+            val name = Notation.displayTemplateName(workout.templateNameSnapshot)
+            val workoutNote = workout.notes.orEmpty()
+            val exercises = weByWorkout[workout.id].orEmpty().sortedBy { it.orderIndex }
+            if (exercises.isEmpty()) {
+                rows += listOf(date, weekday, name, status, "", "", "", workoutNote)
+                continue
+            }
+            for (exercise in exercises) {
+                val comment = listOfNotNull(
+                    workoutNote.takeIf { it.isNotBlank() },
+                    exercise.notes?.trim()?.takeIf { it.isNotEmpty() },
+                ).joinToString(" · ")
+                val exerciseSets = setsByWe[exercise.id].orEmpty().sortedBy { it.orderIndex }
+                if (exerciseSets.isEmpty()) {
+                    rows += listOf(
+                        date, weekday, name, status, exercise.nameSnapshot, "", "", comment,
+                    )
+                    continue
+                }
+                exerciseSets.forEachIndexed { index, set ->
+                    rows += listOf(
+                        date,
+                        weekday,
+                        name,
+                        status,
+                        exercise.nameSnapshot,
+                        (index + 1).toString(),
+                        Notation.formatSetLine(set),
+                        comment,
+                    )
+                }
+            }
+        }
+        val fileName = "trenirovki_${Dates.fileStamp(start)}_${Dates.fileStamp(end)}.xls"
+        return WorkoutSpreadsheet(
+            xml = ExcelSpreadsheet.workbook("Тренировки", headers, rows),
+            fileName = fileName,
+        )
     }
 
     companion object {

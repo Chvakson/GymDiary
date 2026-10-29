@@ -1,5 +1,7 @@
 package ru.arifhusnain.gymdiary.ui.templates
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,11 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TemplatesScreen(
     viewModel: WorkoutListViewModel,
@@ -49,6 +52,7 @@ fun TemplatesScreen(
 ) {
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     var createOpen by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<TemplateEntity?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -86,17 +90,21 @@ fun TemplatesScreen(
         ) {
             item {
                 Text(
-                    "Нажми шаблон, чтобы править состав. Плюс — новый шаблон.",
+                    "Нажми шаблон, чтобы править состав. Удерживай, чтобы удалить.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             items(templates, key = { it.id }) { template ->
                 Surface(
-                    onClick = { onOpenTemplate(template.id) },
                     shape = RoundedCornerShape(16.dp),
                     tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = { onOpenTemplate(template.id) },
+                            onLongClick = { pendingDelete = template },
+                        ),
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
@@ -114,6 +122,25 @@ fun TemplatesScreen(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { template ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Удалить шаблон?") },
+            text = { Text(Notation.displayTemplateName(template.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteTemplate(template.id)
+                        pendingDelete = null
+                    },
+                ) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Отмена") }
+            },
+        )
     }
 
     if (createOpen) {

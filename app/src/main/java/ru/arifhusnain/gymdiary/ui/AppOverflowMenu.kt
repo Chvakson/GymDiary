@@ -18,6 +18,7 @@ fun AppOverflowMenu(
     onTemplates: () -> Unit,
     onProgress: () -> Unit,
     onSettings: () -> Unit,
+    onExportExcel: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -45,5 +46,14 @@ fun AppOverflowMenu(
                 onSettings()
             },
         )
+        if (onExportExcel != null) {
+            DropdownMenuItem(
+                text = { Text("Выгрузить в Excel") },
+                onClick = {
+                    open = false
+                    onExportExcel()
+                },
+            )
+        }
     }
 }
