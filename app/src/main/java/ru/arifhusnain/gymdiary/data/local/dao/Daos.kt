@@ -19,6 +19,9 @@ interface ExerciseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(items: List<ExerciseEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<ExerciseEntity>)
+
     @Query("SELECT * FROM exercises WHERE id = :id")
     suspend fun get(id: String): ExerciseEntity?
 
@@ -27,6 +30,9 @@ interface ExerciseDao {
 
     @Query("SELECT * FROM exercises")
     suspend fun getAll(): List<ExerciseEntity>
+
+    @Query("DELETE FROM exercises")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -49,6 +55,9 @@ interface TemplateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: TemplateEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<TemplateEntity>)
+
     @Update
     suspend fun update(item: TemplateEntity)
 
@@ -57,6 +66,9 @@ interface TemplateDao {
 
     @Query("DELETE FROM templates WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM templates")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -85,6 +97,9 @@ interface TemplateExerciseDao {
 
     @Query("DELETE FROM template_exercises")
     suspend fun deleteAll()
+
+    @Query("SELECT * FROM template_exercises")
+    suspend fun getAll(): List<TemplateExerciseEntity>
 }
 
 @Dao
@@ -92,11 +107,20 @@ interface WorkoutDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: WorkoutEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<WorkoutEntity>)
+
     @Update
     suspend fun update(item: WorkoutEntity)
 
     @Query("SELECT * FROM workouts ORDER BY epochDay DESC, startedAtMillis DESC")
     fun observeAll(): Flow<List<WorkoutEntity>>
+
+    @Query("SELECT * FROM workouts")
+    suspend fun getAll(): List<WorkoutEntity>
+
+    @Query("DELETE FROM workouts")
+    suspend fun deleteAll()
 
     @Query("SELECT * FROM workouts WHERE id = :id")
     fun observe(id: String): Flow<WorkoutEntity?>
@@ -141,6 +165,12 @@ interface WorkoutExerciseDao {
 
     @Query("SELECT * FROM workout_exercises")
     fun observeAll(): Flow<List<WorkoutExerciseEntity>>
+
+    @Query("SELECT * FROM workout_exercises")
+    suspend fun getAll(): List<WorkoutExerciseEntity>
+
+    @Query("DELETE FROM workout_exercises")
+    suspend fun deleteAll()
 
     @Query(
         "SELECT * FROM workout_exercises WHERE workoutId = :workoutId ORDER BY orderIndex",
@@ -196,6 +226,12 @@ interface SetDao {
 
     @Query("SELECT * FROM sets")
     fun observeAll(): Flow<List<SetEntity>>
+
+    @Query("SELECT * FROM sets")
+    suspend fun getAll(): List<SetEntity>
+
+    @Query("DELETE FROM sets")
+    suspend fun deleteAll()
 
     @Query(
         """

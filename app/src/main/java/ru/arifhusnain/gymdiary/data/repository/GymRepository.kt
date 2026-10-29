@@ -1,8 +1,14 @@
 package ru.arifhusnain.gymdiary.data.repository
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import ru.arifhusnain.gymdiary.data.backup.BackupImportMode
+import ru.arifhusnain.gymdiary.data.backup.GymBackupJson
+import ru.arifhusnain.gymdiary.data.backup.SettingsBackup
+import ru.arifhusnain.gymdiary.data.backup.TemplatesBackup
+import ru.arifhusnain.gymdiary.data.backup.WorkoutsBackup
 import ru.arifhusnain.gymdiary.data.exporting.ExcelSpreadsheet
 import ru.arifhusnain.gymdiary.data.local.AppDatabase
 import ru.arifhusnain.gymdiary.data.local.entity.ExerciseEntity
@@ -398,6 +404,80 @@ class GymRepository(private val db: AppDatabase) {
                 }
                 .sortedBy { it.epochDay }
         }
+
+    suspend fun exportWorkoutsBackupJson(settings: SettingsBackup): String {
+        val allWe = workoutExercises.getAll()
+        val exerciseIds = allWe.map { it.exerciseId }.toSet()
+        val exercises = exerciseDao.getAll().filter { it.id in exerciseIds }
+        val backup = WorkoutsBackup(
+            version = WorkoutsBackup.CURRENT_VERSION,
+            exportedAtMillis = System.currentTimeMillis(),
+            exercises = exercises,
+            workouts = workouts.getAll(),
+            workoutExercises = allWe,
+            sets = sets.getAll(),
+            settings = settings,
+        )
+        return GymBackupJson.encodeWorkouts(backup)
+    }
+
+    suspend fun exportTemplatesBackupJson(): String {
+        val allTe = templateExercises.getAll()
+        val exerciseIds = allTe.map { it.exerciseId }.toSet()
+        val exercises = exerciseDao.getAll().filter { it.id in exerciseIds }
+        val backup = TemplatesBackup(
+            version = TemplatesBackup.CURRENT_VERSION,
+            exportedAtMillis = System.currentTimeMillis(),
+            exercises = exercises,
+            templates = templates.getAll(),
+            templateExercises = allTe,
+        )
+        return GymBackupJson.encodeTemplates(backup)
+    }
+
+    suspend fun importWorkoutsBackupJson(
+        raw: String,
+        mode: BackupImportMode,
+    ): SettingsBackup {
+        val backup = GymBackupJson.decodeWorkouts(raw)
+        db.withTransaction {
+            if (mode == BackupImportMode.REPLACE) {
+                sets.deleteAll()
+                workoutExercises.deleteAll()
+                workouts.deleteAll()
+            }
+            if (backup.exercises.isNotEmpty()) exerciseDao.upsertAll(backup.exercises)
+            val knownTemplateIds = templates.getAll().map { it.id }.toSet()
+            val safeWorkouts = backup.workouts.map { w ->
+                if (w.templateId != null && w.templateId !in knownTemplateIds) {
+                    w.copy(templateId = null)
+                } else {
+                    w
+                }
+            }
+            if (safeWorkouts.isNotEmpty()) workouts.insertAll(safeWorkouts)
+            if (backup.workoutExercises.isNotEmpty()) {
+                workoutExercises.insertAll(backup.workoutExercises)
+            }
+            if (backup.sets.isNotEmpty()) sets.insertAll(backup.sets)
+        }
+        return backup.settings
+    }
+
+    suspend fun importTemplatesBackupJson(raw: String, mode: BackupImportMode) {
+        val backup = GymBackupJson.decodeTemplates(raw)
+        db.withTransaction {
+            if (mode == BackupImportMode.REPLACE) {
+                templateExercises.deleteAll()
+                templates.deleteAll() // workouts.templateId → NULL via FK
+            }
+            if (backup.exercises.isNotEmpty()) exerciseDao.upsertAll(backup.exercises)
+            if (backup.templates.isNotEmpty()) templates.upsertAll(backup.templates)
+            if (backup.templateExercises.isNotEmpty()) {
+                templateExercises.upsertAll(backup.templateExercises)
+            }
+        }
+    }
 
     private fun setWorkingKg(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }

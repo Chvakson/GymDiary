@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import ru.arifhusnain.gymdiary.data.backup.SettingsBackup
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import java.util.UUID
@@ -26,6 +27,16 @@ class SettingsStore(context: Context) {
         return bars.find { it.id == _defaultBarId.value }
             ?: bars.firstOrNull()
             ?: list.first()
+    }
+
+    fun snapshot(): SettingsBackup = SettingsBackup(
+        defaultBarId = _defaultBarId.value,
+        equipment = _equipment.value,
+    )
+
+    fun restore(backup: SettingsBackup) {
+        val list = backup.equipment.ifEmpty { defaultEquipment() }
+        persistEquipment(list, backup.defaultBarId)
     }
 
     fun persistEquipment(list: List<EquipmentPreset>, defaultBarId: String) {

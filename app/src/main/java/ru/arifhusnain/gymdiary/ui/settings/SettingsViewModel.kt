@@ -21,6 +21,11 @@ class SettingsViewModel(
     private val _saved = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val saved = _saved.asSharedFlow()
 
+    fun reloadFromStore() {
+        _drafts.value = settings.equipment.value
+        _defaultId.value = settings.defaultBarId.value
+    }
+
     fun setDefault(id: String) {
         if (_drafts.value.none { it.id == id && it.kind == EquipmentKind.BAR }) return
         _defaultId.value = id

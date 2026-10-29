@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import ru.arifhusnain.gymdiary.GymDiaryApplication
 import ru.arifhusnain.gymdiary.data.exporting.WorkoutExcelShare
 import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
@@ -65,6 +66,8 @@ import ru.arifhusnain.gymdiary.data.repository.WorkoutListItem
 import ru.arifhusnain.gymdiary.domain.Dates
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
+import ru.arifhusnain.gymdiary.ui.BackupMenuHost
+import ru.arifhusnain.gymdiary.ui.rememberBackupController
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -83,12 +86,18 @@ fun WorkoutListScreen(
     val workouts = ui.items
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val app = context.applicationContext as GymDiaryApplication
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val backupController = rememberBackupController(app.container.repository, app.container.settings)
     var showPicker by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<WorkoutListItem?>(null) }
 
+    BackupMenuHost(
+        controller = backupController,
+        snackbarHostState = snackbarHostState,
+    ) { onExportWorkouts, onImportWorkouts, onExportTemplates, onImportTemplates ->
     Scaffold(
         topBar = {
             TopAppBar(
@@ -99,6 +108,10 @@ fun WorkoutListScreen(
                         onProgress = onOpenProgress,
                         onSettings = onOpenSettings,
                         onExportExcel = { showExport = true },
+                        onExportWorkouts = onExportWorkouts,
+                        onImportWorkouts = onImportWorkouts,
+                        onExportTemplates = onExportTemplates,
+                        onImportTemplates = onImportTemplates,
                     )
                 },
             )
@@ -246,6 +259,7 @@ fun WorkoutListScreen(
             },
         )
     }
+    } // BackupMenuHost
 }
 
 @Composable

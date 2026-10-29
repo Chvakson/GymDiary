@@ -40,18 +40,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.arifhusnain.gymdiary.GymDiaryApplication
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
+import ru.arifhusnain.gymdiary.ui.BackupMenuHost
 import ru.arifhusnain.gymdiary.ui.bringIntoViewWhenFocused
 import ru.arifhusnain.gymdiary.ui.hideImeOnTapOutside
+import ru.arifhusnain.gymdiary.ui.rememberBackupController
 import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +72,8 @@ fun SettingsScreen(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val imeActions = rememberHideImeActions()
+    val app = LocalContext.current.applicationContext as GymDiaryApplication
+    val backupController = rememberBackupController(app.container.repository, app.container.settings)
     val bars = drafts.filter { it.kind == EquipmentKind.BAR }
     val others = drafts.filter { it.kind == EquipmentKind.OTHER }
 
@@ -77,6 +83,11 @@ fun SettingsScreen(
         }
     }
 
+    BackupMenuHost(
+        controller = backupController,
+        snackbarHostState = snackbarHostState,
+        onImported = viewModel::reloadFromStore,
+    ) { onExportWorkouts, onImportWorkouts, onExportTemplates, onImportTemplates ->
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars,
         topBar = {
@@ -91,7 +102,15 @@ fun SettingsScreen(
                     TextButton(onClick = viewModel::save) {
                         Text("Сохранить")
                     }
-                    AppOverflowMenu(onTemplates = onTemplates, onProgress = onProgress, onSettings = {})
+                    AppOverflowMenu(
+                        onTemplates = onTemplates,
+                        onProgress = onProgress,
+                        onSettings = {},
+                        onExportWorkouts = onExportWorkouts,
+                        onImportWorkouts = onImportWorkouts,
+                        onExportTemplates = onExportTemplates,
+                        onImportTemplates = onImportTemplates,
+                    )
                 },
             )
         },
@@ -159,6 +178,7 @@ fun SettingsScreen(
             }
         }
     }
+    } // BackupMenuHost
 }
 
 @Composable
