@@ -72,8 +72,11 @@ class TemplateEditViewModel(
 
     fun save() {
         viewModelScope.launch {
-            repository.saveTemplate(templateId, _name.value, _drafts.value)
-            _saved.emit(Unit)
+            runCatching {
+                repository.saveTemplate(templateId, _name.value, _drafts.value)
+            }.onSuccess {
+                _saved.emit(Unit)
+            }
         }
     }
 }

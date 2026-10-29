@@ -339,12 +339,13 @@ class GymRepository(private val db: AppDatabase) {
                 nameSnapshot = row.nameSnapshot.trim(),
             )
         }
+        // exercises FK must exist before template_exercises upsert
+        for (row in ordered) {
+            persistExerciseFromTemplate(row)
+        }
         templateExercises.deleteForTemplate(templateId)
         if (ordered.isNotEmpty()) {
             templateExercises.upsertAll(ordered)
-        }
-        for (row in ordered) {
-            persistExerciseFromTemplate(row)
         }
     }
 
