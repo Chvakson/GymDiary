@@ -1,5 +1,6 @@
 package ru.arifhusnain.gymdiary.ui.progress
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,12 +9,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -29,15 +33,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.data.repository.ProgressPoint
+import ru.arifhusnain.gymdiary.domain.MuscleGroup
+import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
+
+private enum class ProgressMetric { WEIGHT, REPS }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -52,6 +63,7 @@ fun ProgressScreen(
     val series by viewModel.series.collectAsStateWithLifecycle()
     val selectedName = snapshot.exercises.find { it.id == selectedId }?.name.orEmpty()
     var selectedPoint by remember { mutableStateOf<ProgressPoint?>(null) }
+    var metric by rememberSaveable { mutableStateOf(ProgressMetric.WEIGHT) }
     val selectedIndex = selectedPoint?.let { point ->
         series.indexOfFirst {
             it.epochDay == point.epochDay && it.setLines == point.setLines
@@ -107,7 +119,7 @@ fun ProgressScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "Максимальный вес и сумма повторов за тренировку. Нажми точку или столбец — детали.",
+                            "Выбери группу мышц, затем упражнение. Макс. вес и сумма повторов за тренировку — тап по точке или столбцу для деталей.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -120,21 +132,40 @@ fun ProgressScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                snapshot.exercises.take(16).forEach { ex ->
-                                    FilterChip(
-                                        selected = ex.id == selectedId,
-                                        onClick = {
-                                            selectedPoint = null
-                                            viewModel.selectExercise(ex.id)
+                            val byGroup = remember(snapshot.exercises) {
+                                snapshot.exercises.groupBy { MuscleGroups.classify(it.name) }
+                            }
+                            val tabs = remember(byGroup) {
+                                MuscleGroups.primaryTabs +
+                                    listOfNotNull(
+                                        MuscleGroup.OTHER.takeIf {
+                                            !byGroup[MuscleGroup.OTHER].isNullOrEmpty()
                                         },
-                                        label = {
-                                            Text(
-                                                ex.name,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                    )
+                            }
+                            val selectedGroup = remember(selectedId, snapshot.exercises) {
+                                snapshot.exercises.find { it.id == selectedId }
+                                    ?.let { MuscleGroups.classify(it.name) }
+                            }
+                            var expandedGroup by rememberSaveable {
+                                mutableStateOf(selectedGroup?.name)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                tabs.forEach { group ->
+                                    val items = byGroup[group].orEmpty()
+                                    MuscleGroupAccordion(
+                                        title = group.title,
+                                        count = items.size,
+                                        expanded = expandedGroup == group.name,
+                                        onToggle = {
+                                            expandedGroup =
+                                                if (expandedGroup == group.name) null else group.name
+                                        },
+                                        exercises = items,
+                                        selectedId = selectedId,
+                                        onSelect = { id ->
+                                            selectedPoint = null
+                                            viewModel.selectExercise(id)
                                         },
                                     )
                                 }
@@ -152,30 +183,67 @@ fun ProgressScreen(
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                             } else {
-                                Text(
-                                    "Вес, кг",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                )
-                                LineChart(
-                                    values = series.map { it.maxKg.toFloat() },
-                                    labels = series.map { it.dateLabel },
-                                    selectedIndex = selectedIndex,
-                                    onPointClick = { index -> selectedPoint = series[index] },
-                                )
-                                Text(
-                                    "Повторы",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 12.dp),
-                                )
-                                BarChart(
-                                    values = series.map { it.totalReps.toFloat() },
-                                    labels = series.map { it.dateLabel },
-                                    selectedIndex = selectedIndex,
-                                    onPointClick = { index -> selectedPoint = series[index] },
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = metric == ProgressMetric.WEIGHT,
+                                            onClick = { metric = ProgressMetric.WEIGHT },
+                                            label = {
+                                                Text("Вес", maxLines = 1, softWrap = false)
+                                            },
+                                        )
+                                        FilterChip(
+                                            selected = metric == ProgressMetric.REPS,
+                                            onClick = { metric = ProgressMetric.REPS },
+                                            label = {
+                                                Text("Повторы", maxLines = 1, softWrap = false)
+                                            },
+                                        )
+                                    }
+                                }
+                                when (metric) {
+                                    ProgressMetric.WEIGHT -> {
+                                        Text(
+                                            "Вес, кг",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 10.dp),
+                                        )
+                                        LineChart(
+                                            values = series.map { it.maxKg.toFloat() },
+                                            labels = series.map { it.dateLabel },
+                                            selectedIndex = selectedIndex,
+                                            onPointClick = { index ->
+                                                selectedPoint = series[index]
+                                            },
+                                        )
+                                    }
+                                    ProgressMetric.REPS -> {
+                                        Text(
+                                            "Повторы",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 10.dp),
+                                        )
+                                        BarChart(
+                                            values = series.map { it.totalReps.toFloat() },
+                                            labels = series.map { it.dateLabel },
+                                            selectedIndex = selectedIndex,
+                                            onPointClick = { index ->
+                                                selectedPoint = series[index]
+                                            },
+                                        )
+                                    }
+                                }
                                 val last = series.last()
                                 val first = series.first()
                                 val deltaKg = last.maxKg - first.maxKg
@@ -252,6 +320,82 @@ private fun StatCard(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MuscleGroupAccordion(
+    title: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    exercises: List<ProgressExercise>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
+    val hasSelected = exercises.any { it.id == selectedId }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = when {
+            expanded || hasSelected ->
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+                Icon(
+                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                )
+            }
+            if (expanded) {
+                Spacer(Modifier.height(8.dp))
+                if (exercises.isEmpty()) {
+                    Text(
+                        "Нет упражнений в этой группе",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        exercises.forEach { ex ->
+                            FilterChip(
+                                selected = ex.id == selectedId,
+                                onClick = { onSelect(ex.id) },
+                                label = {
+                                    Text(
+                                        ex.name,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
