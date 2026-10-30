@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.local.entity.TemplateExerciseEntity
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
+import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import java.util.UUID
 
 class TemplateEditViewModel(
@@ -48,7 +49,7 @@ class TemplateEditViewModel(
         _drafts.value = _drafts.value.map { if (it.id == row.id) row else it }
     }
 
-    fun addExercise(name: String) {
+    fun addExercise(name: String, muscleGroup: MuscleGroup) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         val current = _drafts.value
@@ -61,6 +62,7 @@ class TemplateEditViewModel(
             isSuperset = false,
             partA = null,
             partB = null,
+            muscleGroup = muscleGroup.name,
         )
     }
 

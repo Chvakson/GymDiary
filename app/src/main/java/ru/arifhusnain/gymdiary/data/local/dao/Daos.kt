@@ -19,8 +19,24 @@ interface ExerciseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(items: List<ExerciseEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(items: List<ExerciseEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(item: ExerciseEntity): Long
+
+    /** True upsert without DELETE — safe under workout_exercises RESTRICT FK. */
+    @Query(
+        """
+        INSERT INTO exercises (id, name, muscleGroup) VALUES (:id, :name, :muscleGroup)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            muscleGroup = excluded.muscleGroup
+        """,
+    )
+    suspend fun upsertPreserveFk(id: String, name: String, muscleGroup: String?)
+
+    @Transaction
+    suspend fun upsertAllPreserveFk(items: List<ExerciseEntity>) {
+        items.forEach { upsertPreserveFk(it.id, it.name, it.muscleGroup) }
+    }
 
     @Query("SELECT * FROM exercises WHERE id = :id")
     suspend fun get(id: String): ExerciseEntity?
@@ -199,6 +215,15 @@ interface WorkoutExerciseDao {
         partB: String?,
         name: String,
     )
+
+    @Query(
+        """
+        UPDATE workout_exercises
+        SET muscleGroup = :muscleGroup
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun updateMuscleGroupForExercise(exerciseId: String, muscleGroup: String?)
 
     @Query(
         """

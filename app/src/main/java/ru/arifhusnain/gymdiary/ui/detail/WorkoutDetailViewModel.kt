@@ -2,10 +2,7 @@ package ru.arifhusnain.gymdiary.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
@@ -25,38 +22,12 @@ class WorkoutDetailViewModel(
     val barWeightKg = settings.barWeightKg
     val equipment = settings.equipment
 
-    private val _copyUndoEvent = MutableSharedFlow<Int>(extraBufferCapacity = 1)
-    val copyUndoEvent: SharedFlow<Int> = _copyUndoEvent.asSharedFlow()
-
-    private var undo: Pair<String, List<SetEntity>>? = null
-    private var copySeq = 0
-
     fun setDone(workoutExerciseId: String, done: Boolean) {
         viewModelScope.launch { repository.setDone(workoutExerciseId, done) }
     }
 
     fun setNote(workoutExerciseId: String, note: String?) {
         viewModelScope.launch { repository.setExerciseNote(workoutExerciseId, note) }
-    }
-
-    fun copyLast(workoutExerciseId: String) {
-        viewModelScope.launch {
-            val snapshot = repository.getSets(workoutExerciseId)
-            val ok = repository.copyLastSession(workoutExerciseId)
-            if (ok) {
-                undo = workoutExerciseId to snapshot
-                copySeq += 1
-                _copyUndoEvent.emit(copySeq)
-            }
-        }
-    }
-
-    fun undoCopyLast() {
-        val pending = undo ?: return
-        undo = null
-        viewModelScope.launch {
-            repository.replaceSets(pending.first, pending.second)
-        }
     }
 
     fun addSet(workoutExerciseId: String) {

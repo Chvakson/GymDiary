@@ -16,6 +16,17 @@ object MuscleGroups {
         MuscleGroup.ARMS,
     )
 
+    val all: List<MuscleGroup> = MuscleGroup.entries
+
+    fun parse(raw: String?): MuscleGroup? =
+        raw?.trim()?.takeIf { it.isNotEmpty() }?.let { value ->
+            MuscleGroup.entries.find { it.name.equals(value, ignoreCase = true) }
+        }
+
+    /** Prefer stored group from template/workout; else name heuristic. */
+    fun resolve(stored: String?, name: String): MuscleGroup =
+        parse(stored) ?: classify(name)
+
     fun classify(name: String): MuscleGroup {
         val n = name.lowercase()
             .replace('ё', 'е')

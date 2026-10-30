@@ -11,6 +11,8 @@ import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 data class ExerciseEntity(
     @PrimaryKey val id: String,
     val name: String,
+    /** [ru.arifhusnain.gymdiary.domain.MuscleGroup] name, or null = unknown / heuristic. */
+    val muscleGroup: String? = null,
 )
 
 @Entity(tableName = "templates")
@@ -48,6 +50,7 @@ data class TemplateExerciseEntity(
     val isSuperset: Boolean = false,
     val partA: String? = null,
     val partB: String? = null,
+    val muscleGroup: String? = null,
 )
 
 @Entity(
@@ -102,6 +105,7 @@ data class WorkoutExerciseEntity(
     val isSuperset: Boolean = false,
     val partA: String? = null,
     val partB: String? = null,
+    val muscleGroup: String? = null,
 )
 
 @Entity(

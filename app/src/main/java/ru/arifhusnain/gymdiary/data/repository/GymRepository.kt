@@ -73,6 +73,7 @@ data class ProgressPoint(
 data class ProgressExercise(
     val id: String,
     val name: String,
+    val muscleGroup: String? = null,
 )
 
 data class ProgressSnapshot(
@@ -193,6 +194,7 @@ class GymRepository(private val db: AppDatabase) {
                     isSuperset = te.isSuperset,
                     partA = te.partA,
                     partB = te.partB,
+                    muscleGroup = te.muscleGroup,
                 )
             },
         )
@@ -238,28 +240,24 @@ class GymRepository(private val db: AppDatabase) {
 
     suspend fun addEmptySet(workoutExerciseId: String) {
         val existing = sets.forWorkoutExercise(workoutExerciseId)
-        val last = existing.lastOrNull()
         val superset = workoutExercises.get(workoutExerciseId)?.isSuperset == true
-        val resolvedKind = last?.loadKind ?: LoadKind.MACHINE
-        val added = last?.addedWeightKg
-        val attachKg = last?.barKg
         val next = SetEntity(
             id = UUID.randomUUID().toString(),
             workoutExerciseId = workoutExerciseId,
             orderIndex = existing.size,
-            weightKg = last?.weightKg ?: 0.0,
-            loadKind = resolvedKind,
-            reps = last?.reps ?: 10,
+            weightKg = 0.0,
+            loadKind = LoadKind.MACHINE,
+            reps = 0,
             extraReps = null,
-            addedWeightKg = added,
+            addedWeightKg = null,
             note = null,
-            barKg = attachKg,
-            equipmentId = last?.equipmentId,
-            bWeightKg = last?.bWeightKg ?: if (superset) 0.0 else null,
-            bLoadKind = last?.bLoadKind ?: if (superset) LoadKind.MACHINE else null,
-            bReps = last?.bReps ?: if (superset) 10 else null,
-            bBarKg = last?.bBarKg,
-            bEquipmentId = last?.bEquipmentId,
+            barKg = null,
+            equipmentId = null,
+            bWeightKg = if (superset) 0.0 else null,
+            bLoadKind = if (superset) LoadKind.MACHINE else null,
+            bReps = if (superset) 0 else null,
+            bBarKg = null,
+            bEquipmentId = null,
         )
         replaceSets(workoutExerciseId, existing + next)
     }
@@ -361,9 +359,16 @@ class GymRepository(private val db: AppDatabase) {
             workoutExercises.observeAll(),
         ) { allWorkouts, allWe ->
             val exercises = allWe
-                .sortedBy { it.orderIndex }
-                .distinctBy { it.exerciseId }
-                .map { ProgressExercise(it.exerciseId, it.nameSnapshot) }
+                .groupBy { it.exerciseId }
+                .map { (exerciseId, rows) ->
+                    val named = rows.maxByOrNull { it.orderIndex } ?: rows.first()
+                    val muscle = rows.mapNotNull { it.muscleGroup }.lastOrNull()
+                    ProgressExercise(
+                        id = exerciseId,
+                        name = named.nameSnapshot,
+                        muscleGroup = muscle,
+                    )
+                }
                 .sortedBy { it.name.lowercase() }
             ProgressSnapshot(
                 workoutCount = allWorkouts.size,
@@ -446,7 +451,12 @@ class GymRepository(private val db: AppDatabase) {
                 workoutExercises.deleteAll()
                 workouts.deleteAll()
             }
-            if (backup.exercises.isNotEmpty()) exerciseDao.upsertAll(backup.exercises)
+            ensureExercisesForImport(
+                backup.exercises,
+                backup.workoutExercises.map {
+                    Triple(it.exerciseId, it.nameSnapshot, it.muscleGroup)
+                },
+            )
             val knownTemplateIds = templates.getAll().map { it.id }.toSet()
             val safeWorkouts = backup.workouts.map { w ->
                 if (w.templateId != null && w.templateId !in knownTemplateIds) {
@@ -468,15 +478,46 @@ class GymRepository(private val db: AppDatabase) {
         val backup = GymBackupJson.decodeTemplates(raw)
         db.withTransaction {
             if (mode == BackupImportMode.REPLACE) {
+                // Children first, then parents (workouts.templateId → NULL via SET_NULL)
                 templateExercises.deleteAll()
-                templates.deleteAll() // workouts.templateId → NULL via FK
+                templates.deleteAll()
             }
-            if (backup.exercises.isNotEmpty()) exerciseDao.upsertAll(backup.exercises)
+            // exercises BEFORE template_exercises; never REPLACE-delete (RESTRICT from workouts)
+            ensureExercisesForImport(
+                backup.exercises,
+                backup.templateExercises.map {
+                    Triple(it.exerciseId, it.nameSnapshot, it.muscleGroup)
+                },
+            )
             if (backup.templates.isNotEmpty()) templates.upsertAll(backup.templates)
             if (backup.templateExercises.isNotEmpty()) {
                 templateExercises.upsertAll(backup.templateExercises)
             }
         }
+    }
+
+    /** Insert/update exercises without DELETE so workout_exercises RESTRICT FK stays happy. */
+    private suspend fun ensureExercisesForImport(
+        exercises: List<ExerciseEntity>,
+        refs: List<Triple<String, String, String?>>,
+    ) {
+        val byId = linkedMapOf<String, ExerciseEntity>()
+        exercises.forEach { byId[it.id] = it }
+        refs.forEach { (id, name, muscle) ->
+            if (id.isBlank()) return@forEach
+            val existing = byId[id]
+            if (existing == null) {
+                byId[id] = ExerciseEntity(
+                    id = id,
+                    name = name.ifBlank { "Упражнение" },
+                    muscleGroup = muscle,
+                )
+            } else if (existing.muscleGroup == null && muscle != null) {
+                byId[id] = existing.copy(muscleGroup = muscle)
+            }
+        }
+        if (byId.isEmpty()) return
+        exerciseDao.upsertAllPreserveFk(byId.values.toList())
     }
 
     private fun setWorkingKg(set: SetEntity): Double {
@@ -507,13 +548,9 @@ class GymRepository(private val db: AppDatabase) {
             row.partB,
             row.nameSnapshot.trim(),
         )
-        val existing = exerciseDao.get(row.exerciseId)
+        workoutExercises.updateMuscleGroupForExercise(row.exerciseId, row.muscleGroup)
         val name = row.nameSnapshot.trim()
-        if (existing == null) {
-            exerciseDao.insertAll(listOf(ExerciseEntity(row.exerciseId, name)))
-        } else if (name.isNotBlank() && existing.name != name) {
-            exerciseDao.update(existing.copy(name = name))
-        }
+        exerciseDao.upsertPreserveFk(row.exerciseId, name, row.muscleGroup)
     }
 
     private fun historyFor(

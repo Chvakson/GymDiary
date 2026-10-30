@@ -134,7 +134,9 @@ fun ProgressScreen(
                             )
                         } else {
                             val byGroup = remember(snapshot.exercises) {
-                                snapshot.exercises.groupBy { MuscleGroups.classify(it.name) }
+                                snapshot.exercises.groupBy {
+                                    MuscleGroups.resolve(it.muscleGroup, it.name)
+                                }
                             }
                             val tabs = remember(byGroup) {
                                 MuscleGroups.primaryTabs +
@@ -146,7 +148,7 @@ fun ProgressScreen(
                             }
                             val selectedGroup = remember(selectedId, snapshot.exercises) {
                                 snapshot.exercises.find { it.id == selectedId }
-                                    ?.let { MuscleGroups.classify(it.name) }
+                                    ?.let { MuscleGroups.resolve(it.muscleGroup, it.name) }
                             }
                             var expandedGroup by rememberSaveable {
                                 mutableStateOf(selectedGroup?.name)
@@ -244,8 +246,8 @@ fun ProgressScreen(
                                             values = series.map { it.totalReps.toFloat() },
                                             labels = dateLabels,
                                             epochDays = epochDays,
-                                            lineColor = RepsLineBlue,
-                                            pointColor = RepsPointAmber,
+                                            lineColor = RepsLineDarkBlue,
+                                            pointColor = RepsPointBlue,
                                             selectedIndex = selectedIndex,
                                             onPointClick = { index ->
                                                 selectedPoint = series[index]
@@ -347,10 +349,10 @@ private fun MuscleGroupAccordion(
     val hasSelected = exercises.any { it.id == selectedId }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = when {
-            expanded || hasSelected ->
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        color = if (expanded) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         },
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -365,6 +367,11 @@ private fun MuscleGroupAccordion(
                     title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = if (!expanded && hasSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -409,8 +416,8 @@ private fun MuscleGroupAccordion(
     }
 }
 
-private val RepsLineBlue = Color(0xFF2563EB)
-private val RepsPointAmber = Color(0xFFF59E0B)
+private val RepsLineDarkBlue = Color(0xFF1E3A8A)
+private val RepsPointBlue = Color(0xFF3B82F6)
 
 private fun formatKgLine(kg: Double): String =
     if (kg <= 0.0) "свой вес" else "${Notation.formatKg(kg)} кг"

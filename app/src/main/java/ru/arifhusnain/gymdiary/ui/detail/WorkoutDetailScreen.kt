@@ -44,10 +44,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -111,20 +109,6 @@ fun WorkoutDetailScreen(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val imeActions = rememberHideImeActions()
-
-    LaunchedEffect(viewModel) {
-        viewModel.copyUndoEvent.collect {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val result = snackbarHostState.showSnackbar(
-                message = "Подходы как в прошлый раз",
-                actionLabel = "Отмена",
-                duration = SnackbarDuration.Long,
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.undoCopyLast()
-            }
-        }
-    }
 
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars,
@@ -212,7 +196,6 @@ fun WorkoutDetailScreen(
                         },
                         onDone = { viewModel.setDone(card.workoutExercise.id, it) },
                         onHistory = { historyFor = card },
-                        onCopyLast = { viewModel.copyLast(card.workoutExercise.id) },
                         onAddSet = { viewModel.addSet(card.workoutExercise.id) },
                         onUpdateSet = viewModel::updateSet,
                         onDeleteSet = viewModel::deleteSet,
@@ -347,7 +330,6 @@ private fun ExerciseBlock(
     onToggleExpand: () -> Unit,
     onDone: (Boolean) -> Unit,
     onHistory: () -> Unit,
-    onCopyLast: () -> Unit,
     onAddSet: () -> Unit,
     onUpdateSet: (SetEntity) -> Unit,
     onDeleteSet: (SetEntity) -> Unit,
@@ -381,17 +363,9 @@ private fun ExerciseBlock(
                 onDone = onDone,
                 onToggleExpand = onToggleExpand,
                 onHistory = onHistory,
+                onAddSet = if (expanded) onAddSet else null,
             )
             if (expanded) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onCopyLast) {
-                        Text("Как в прошлый раз", maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(onClick = onAddSet) {
-                        Text("Ещё подход", maxLines = 1, softWrap = false)
-                    }
-                }
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     card.currentSets.forEachIndexed { index, set ->
@@ -542,8 +516,9 @@ private fun SetEditor(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$index",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.weight(1f),

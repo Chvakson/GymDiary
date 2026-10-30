@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
+import ru.arifhusnain.gymdiary.data.model.ThemeMode
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
 
 class SettingsViewModel(
@@ -18,12 +19,18 @@ class SettingsViewModel(
     private val _defaultId = MutableStateFlow(settings.defaultBarId.value)
     val defaultId = _defaultId.asStateFlow()
 
+    val themeMode = settings.themeMode
+
     private val _saved = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val saved = _saved.asSharedFlow()
 
     fun reloadFromStore() {
         _drafts.value = settings.equipment.value
         _defaultId.value = settings.defaultBarId.value
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        settings.setThemeMode(mode)
     }
 
     fun setDefault(id: String) {

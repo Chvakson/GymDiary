@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import ru.arifhusnain.gymdiary.data.backup.SettingsBackup
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
+import ru.arifhusnain.gymdiary.data.model.ThemeMode
 import java.util.UUID
 
 class SettingsStore(context: Context) {
@@ -20,6 +21,14 @@ class SettingsStore(context: Context) {
 
     private val _barWeightKg = MutableStateFlow(currentBar().kg)
     val barWeightKg: StateFlow<Double> = _barWeightKg.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(readThemeMode())
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        _themeMode.value = mode
+    }
 
     fun currentBar(): EquipmentPreset {
         val list = _equipment.value
@@ -107,12 +116,18 @@ class SettingsStore(context: Context) {
         return bars.find { it.id == saved }?.id ?: bars.firstOrNull()?.id ?: _equipment.value.first().id
     }
 
+    private fun readThemeMode(): ThemeMode {
+        val raw = prefs.getString(KEY_THEME_MODE, null) ?: return ThemeMode.SYSTEM
+        return runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
+    }
+
     companion object {
         const val DEFAULT_BAR_KG = 20f
         private const val PREFS = "gymdiary_settings"
         private const val KEY_BAR_KG = "bar_weight_kg"
         private const val KEY_BARS = "bar_presets"
         private const val KEY_DEFAULT_BAR = "default_bar_id"
+        private const val KEY_THEME_MODE = "theme_mode"
 
         fun defaultEquipment(): List<EquipmentPreset> = listOf(
             EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR),
