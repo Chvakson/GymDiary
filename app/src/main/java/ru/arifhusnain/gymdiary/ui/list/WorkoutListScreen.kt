@@ -1,5 +1,10 @@
 package ru.arifhusnain.gymdiary.ui.list
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -16,11 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -32,8 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,38 +47,36 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import ru.arifhusnain.gymdiary.GymDiaryApplication
-import ru.arifhusnain.gymdiary.data.exporting.WorkoutExcelShare
 import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.data.repository.WorkoutListItem
 import ru.arifhusnain.gymdiary.domain.Dates
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
-import ru.arifhusnain.gymdiary.ui.BackupMenuHost
-import ru.arifhusnain.gymdiary.ui.rememberBackupController
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class MonthSection(
+    val key: String,
+    val title: String,
+    val count: Int,
+    val items: List<WorkoutListItem>,
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun WorkoutListScreen(
     viewModel: WorkoutListViewModel,
@@ -85,19 +89,19 @@ fun WorkoutListScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val workouts = ui.items
     val templates by viewModel.templates.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val app = context.applicationContext as GymDiaryApplication
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val backupController = rememberBackupController(app.container.repository, app.container.settings)
     var showPicker by remember { mutableStateOf(false) }
-    var showExport by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<WorkoutListItem?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showScrollTop by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80
+        }
+    }
+    val sections = remember(workouts, ui.sortField, ui.ascending) {
+        groupWorkoutsByMonth(workouts, ui.sortField, ui.ascending)
+    }
 
-    BackupMenuHost(
-        controller = backupController,
-        snackbarHostState = snackbarHostState,
-    ) { onExportWorkouts, onImportWorkouts, onExportTemplates, onImportTemplates ->
     Scaffold(
         topBar = {
             TopAppBar(
@@ -107,16 +111,10 @@ fun WorkoutListScreen(
                         onTemplates = onOpenTemplates,
                         onProgress = onOpenProgress,
                         onSettings = onOpenSettings,
-                        onExportExcel = { showExport = true },
-                        onExportWorkouts = onExportWorkouts,
-                        onImportWorkouts = onImportWorkouts,
-                        onExportTemplates = onExportTemplates,
-                        onImportTemplates = onImportTemplates,
                     )
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = {
             FloatingActionButton(
@@ -143,66 +141,53 @@ fun WorkoutListScreen(
                 )
             }
         } else {
-            var filterBarH by remember { mutableFloatStateOf(0f) }
-            val filterBarDp = with(LocalDensity.current) { filterBarH.toDp() }
-            Box(
+            Column(
                 Modifier
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp + filterBarDp,
-                        bottom = 96.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(workouts, key = { it.id }) { item ->
-                        WorkoutCard(
-                            item = item,
-                            onClick = { onOpenWorkout(item.id) },
-                            onLongClick = { pendingDelete = item },
-                        )
-                    }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.background,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .zIndex(1f)
-                        .onGloballyPositioned { filterBarH = it.size.height.toFloat() },
-                ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                SortBar(
+                    sortField = ui.sortField,
+                    ascending = ui.ascending,
+                    onToggle = viewModel::toggleSort,
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = 96.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        SortHeader(
-                            title = "Дата",
-                            active = ui.sortField == WorkoutSortField.DATE,
-                            ascending = ui.ascending,
-                            modifier = Modifier.weight(0.32f),
-                            onClick = { viewModel.toggleSort(WorkoutSortField.DATE) },
-                        )
-                        SortHeader(
-                            title = "День",
-                            active = ui.sortField == WorkoutSortField.WEEKDAY,
-                            ascending = ui.ascending,
-                            modifier = Modifier.weight(0.16f),
-                            onClick = { viewModel.toggleSort(WorkoutSortField.WEEKDAY) },
-                        )
-                        SortHeader(
-                            title = "Название",
-                            active = ui.sortField == WorkoutSortField.NAME,
-                            ascending = ui.ascending,
-                            modifier = Modifier.weight(0.52f),
-                            onClick = { viewModel.toggleSort(WorkoutSortField.NAME) },
-                        )
+                        sections.forEach { section ->
+                            stickyHeader(key = "month-${section.key}") {
+                                MonthStickyHeader(
+                                    title = section.title,
+                                    count = section.count,
+                                )
+                            }
+                            items(section.items, key = { it.id }) { item ->
+                                WorkoutCard(
+                                    item = item,
+                                    onClick = { onOpenWorkout(item.id) },
+                                    onLongClick = { pendingDelete = item },
+                                )
+                            }
+                        }
                     }
+                    ScrollToTopButton(
+                        visible = showScrollTop,
+                        onClick = {
+                            scope.launch { listState.animateScrollToItem(0) }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 16.dp),
+                    )
                 }
             }
         }
@@ -219,24 +204,6 @@ fun WorkoutListScreen(
             onEdit = { id ->
                 showPicker = false
                 onEditTemplate(id)
-            },
-        )
-    }
-
-    if (showExport) {
-        ExportPeriodDialog(
-            onDismiss = { showExport = false },
-            onExport = { fromDay, toDay ->
-                showExport = false
-                viewModel.exportExcel(fromDay, toDay) { spreadsheet ->
-                    if (spreadsheet == null) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Нет тренировок за этот период")
-                        }
-                    } else {
-                        WorkoutExcelShare.writeAndShare(context, spreadsheet)
-                    }
-                }
             },
         )
     }
@@ -259,7 +226,118 @@ fun WorkoutListScreen(
             },
         )
     }
-    } // BackupMenuHost
+}
+
+private fun groupWorkoutsByMonth(
+    workouts: List<WorkoutListItem>,
+    sortField: WorkoutSortField,
+    ascending: Boolean,
+): List<MonthSection> {
+    if (workouts.isEmpty()) return emptyList()
+    val byMonth = workouts.groupBy { Dates.yearMonthKey(it.epochDay) }
+    val keys = when {
+        sortField == WorkoutSortField.DATE && ascending -> byMonth.keys.sorted()
+        else -> byMonth.keys.sortedDescending()
+    }
+    return keys.map { key ->
+        val items = byMonth.getValue(key)
+        MonthSection(
+            key = key,
+            title = Dates.monthYearTitle(items.first().epochDay),
+            count = items.size,
+            items = items,
+        )
+    }
+}
+
+private fun workoutCountLabel(count: Int): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    val word = when {
+        mod100 in 11..14 -> "тренировок"
+        mod10 == 1 -> "тренировка"
+        mod10 in 2..4 -> "тренировки"
+        else -> "тренировок"
+    }
+    return "$count $word"
+}
+
+@Composable
+private fun SortBar(
+    sortField: WorkoutSortField,
+    ascending: Boolean,
+    onToggle: (WorkoutSortField) -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        ) {
+            SortHeader(
+                title = "Дата",
+                active = sortField == WorkoutSortField.DATE,
+                ascending = ascending,
+                modifier = Modifier.weight(0.32f),
+                onClick = { onToggle(WorkoutSortField.DATE) },
+            )
+            SortHeader(
+                title = "День",
+                active = sortField == WorkoutSortField.WEEKDAY,
+                ascending = ascending,
+                modifier = Modifier.weight(0.16f),
+                onClick = { onToggle(WorkoutSortField.WEEKDAY) },
+            )
+            SortHeader(
+                title = "Название",
+                active = sortField == WorkoutSortField.NAME,
+                ascending = ascending,
+                modifier = Modifier.weight(0.52f),
+                onClick = { onToggle(WorkoutSortField.NAME) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthStickyHeader(
+    title: String,
+    count: Int,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            "$title · ${workoutCountLabel(count)}",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun ScrollToTopButton(
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + scaleIn(),
+        exit = fadeOut() + scaleOut(),
+        modifier = modifier,
+    ) {
+        SmallFloatingActionButton(
+            onClick = onClick,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) {
+            Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Наверх")
+        }
+    }
 }
 
 @Composable
@@ -429,83 +507,3 @@ private fun TemplatePickerSheet(
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ExportPeriodDialog(
-    onDismiss: () -> Unit,
-    onExport: (fromDay: Long, toDay: Long) -> Unit,
-) {
-    val today = Dates.todayEpochDay()
-    var fromDay by remember {
-        mutableStateOf(LocalDate.ofEpochDay(today).withDayOfMonth(1).toEpochDay())
-    }
-    var toDay by remember { mutableStateOf(today) }
-    var picking by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Выгрузить в Excel") },
-        text = {
-            Column {
-                Text(
-                    "Выбери период тренировок",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { picking = "from" }) {
-                    Text("С ${Dates.format(fromDay)}")
-                }
-                TextButton(onClick = { picking = "to" }) {
-                    Text("По ${Dates.format(toDay)}")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onExport(fromDay, toDay) }) { Text("Выгрузить") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
-        },
-    )
-
-    picking?.let { which ->
-        val initial = if (which == "from") fromDay else toDay
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = epochDayToUtcMillis(initial),
-        )
-        DatePickerDialog(
-            onDismissRequest = { picking = null },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val day = utcMillisToEpochDay(millis)
-                            if (which == "from") fromDay = day else toDay = day
-                        }
-                        picking = null
-                    },
-                ) { Text("ОК") }
-            },
-            dismissButton = {
-                TextButton(onClick = { picking = null }) { Text("Отмена") }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
-    }
-}
-
-private fun epochDayToUtcMillis(epochDay: Long): Long =
-    Instant.ofEpochMilli(epochDay * 86_400_000)
-        .atZone(ZoneId.of("UTC"))
-        .toInstant()
-        .toEpochMilli()
-
-private fun utcMillisToEpochDay(millis: Long): Long =
-    Instant.ofEpochMilli(millis)
-        .atZone(ZoneId.of("UTC"))
-        .toLocalDate()
-        .toEpochDay()
-

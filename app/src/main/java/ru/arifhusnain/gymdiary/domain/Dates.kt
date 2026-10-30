@@ -2,6 +2,7 @@ package ru.arifhusnain.gymdiary.domain
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.Month
 import java.time.format.DateTimeFormatter
 
 object Dates {
@@ -25,6 +26,32 @@ object Dates {
             DayOfWeek.SATURDAY -> "СБ"
             DayOfWeek.SUNDAY -> "ВС"
         }
+
+    /** Stable key for grouping, e.g. "2026-10". */
+    fun yearMonthKey(epochDay: Long): String {
+        val d = LocalDate.ofEpochDay(epochDay)
+        return "%04d-%02d".format(d.year, d.monthValue)
+    }
+
+    /** e.g. "Октябрь 2026" */
+    fun monthYearTitle(epochDay: Long): String {
+        val d = LocalDate.ofEpochDay(epochDay)
+        val month = when (d.month) {
+            Month.JANUARY -> "Январь"
+            Month.FEBRUARY -> "Февраль"
+            Month.MARCH -> "Март"
+            Month.APRIL -> "Апрель"
+            Month.MAY -> "Май"
+            Month.JUNE -> "Июнь"
+            Month.JULY -> "Июль"
+            Month.AUGUST -> "Август"
+            Month.SEPTEMBER -> "Сентябрь"
+            Month.OCTOBER -> "Октябрь"
+            Month.NOVEMBER -> "Ноябрь"
+            Month.DECEMBER -> "Декабрь"
+        }
+        return "$month ${d.year}"
+    }
 
     fun todayEpochDay(): Long = LocalDate.now().toEpochDay()
 }
