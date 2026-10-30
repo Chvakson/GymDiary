@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -109,29 +110,34 @@ fun BarChart(
     }
 }
 
+/** Line chart with optional real-time X axis from [epochDays] (workout dates). */
 @Composable
 fun LineChart(
     values: List<Float>,
     labels: List<String>,
     modifier: Modifier = Modifier,
+    epochDays: List<Long> = emptyList(),
+    lineColor: Color = MaterialTheme.colorScheme.primary,
+    pointColor: Color = MaterialTheme.colorScheme.tertiary,
     selectedIndex: Int? = null,
     onPointClick: ((Int) -> Unit)? = null,
 ) {
-    val lineColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.outline
-    val pointColor = MaterialTheme.colorScheme.tertiary
     val labelStyle = MaterialTheme.typography.labelSmall.copy(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val measurer = rememberTextMeasurer()
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val days = remember(values, epochDays) {
+        if (epochDays.size == values.size) epochDays else emptyList()
+    }
     Box(
         modifier
             .fillMaxWidth()
             .height(200.dp)
             .padding(top = 8.dp)
             .onSizeChanged { boxSize = it }
-            .pointerInput(values, boxSize, onPointClick) {
+            .pointerInput(values, days, boxSize, onPointClick) {
                 if (onPointClick == null || values.isEmpty() || boxSize.width == 0) return@pointerInput
                 detectTapGestures { tap ->
                     val w = boxSize.width.toFloat()
@@ -144,9 +150,7 @@ fun LineChart(
                     val max = values.max().coerceAtLeast(min + 1f)
                     val chartW = w - left - right
                     val chartH = h - bottomPad - top
-                    fun xAt(i: Int): Float =
-                        if (values.size == 1) left + chartW / 2f
-                        else left + chartW * i / (values.size - 1)
+                    fun xAt(i: Int): Float = timedX(i, values.size, days, left, chartW)
                     fun yAt(v: Float): Float {
                         val t = (v - min) / (max - min)
                         return top + chartH * (1f - t)
@@ -173,10 +177,7 @@ fun LineChart(
             val max = values.max().coerceAtLeast(min + 1f)
             val chartW = size.width - left - right
             val chartH = size.height - bottomPad - top
-            fun xAt(i: Int): Float {
-                return if (values.size == 1) left + chartW / 2f
-                else left + chartW * i / (values.size - 1)
-            }
+            fun xAt(i: Int): Float = timedX(i, values.size, days, left, chartW)
             fun yAt(v: Float): Float {
                 val t = (v - min) / (max - min)
                 return top + chartH * (1f - t)
@@ -227,13 +228,36 @@ fun LineChart(
             val firstLayout = measurer.measure(first, labelStyle)
             val lastLayout = measurer.measure(last, labelStyle)
             drawText(firstLayout, topLeft = Offset(left, size.height - firstLayout.size.height))
-            drawText(
-                lastLayout,
-                topLeft = Offset(
-                    (size.width - right - lastLayout.size.width).coerceAtLeast(left),
-                    size.height - lastLayout.size.height,
-                ),
-            )
+            if (labels.size > 1 && first != last) {
+                drawText(
+                    lastLayout,
+                    topLeft = Offset(
+                        (size.width - right - lastLayout.size.width).coerceAtLeast(left),
+                        size.height - lastLayout.size.height,
+                    ),
+                )
+            }
         }
     }
+}
+
+/** Map index → X using real epoch-day span when available; else even spacing. */
+private fun timedX(
+    index: Int,
+    count: Int,
+    epochDays: List<Long>,
+    left: Float,
+    chartW: Float,
+): Float {
+    if (count <= 1) return left + chartW / 2f
+    if (epochDays.size != count) {
+        return left + chartW * index / (count - 1)
+    }
+    val minDay = epochDays.minOrNull() ?: return left + chartW * index / (count - 1)
+    val maxDay = epochDays.maxOrNull() ?: minDay
+    if (maxDay == minDay) {
+        return left + chartW * index / (count - 1)
+    }
+    val day = epochDays[index]
+    return left + chartW * ((day - minDay).toFloat() / (maxDay - minDay).toFloat())
 }

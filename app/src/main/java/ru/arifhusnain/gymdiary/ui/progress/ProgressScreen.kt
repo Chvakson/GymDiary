@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -210,6 +211,8 @@ fun ProgressScreen(
                                         )
                                     }
                                 }
+                                val epochDays = series.map { it.epochDay }
+                                val dateLabels = series.map { it.dateLabel }
                                 when (metric) {
                                     ProgressMetric.WEIGHT -> {
                                         Text(
@@ -220,7 +223,10 @@ fun ProgressScreen(
                                         )
                                         LineChart(
                                             values = series.map { it.maxKg.toFloat() },
-                                            labels = series.map { it.dateLabel },
+                                            labels = dateLabels,
+                                            epochDays = epochDays,
+                                            lineColor = MaterialTheme.colorScheme.primary,
+                                            pointColor = MaterialTheme.colorScheme.tertiary,
                                             selectedIndex = selectedIndex,
                                             onPointClick = { index ->
                                                 selectedPoint = series[index]
@@ -234,9 +240,12 @@ fun ProgressScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(top = 10.dp),
                                         )
-                                        BarChart(
+                                        LineChart(
                                             values = series.map { it.totalReps.toFloat() },
-                                            labels = series.map { it.dateLabel },
+                                            labels = dateLabels,
+                                            epochDays = epochDays,
+                                            lineColor = RepsLineBlue,
+                                            pointColor = RepsPointAmber,
                                             selectedIndex = selectedIndex,
                                             onPointClick = { index ->
                                                 selectedPoint = series[index]
@@ -399,6 +408,9 @@ private fun MuscleGroupAccordion(
         }
     }
 }
+
+private val RepsLineBlue = Color(0xFF2563EB)
+private val RepsPointAmber = Color(0xFFF59E0B)
 
 private fun formatKgLine(kg: Double): String =
     if (kg <= 0.0) "свой вес" else "${Notation.formatKg(kg)} кг"
