@@ -341,8 +341,9 @@ class GymRepository(private val db: AppDatabase) {
 
     /**
      * Adds an empty set. Copies equipment from the first set in this workout exercise
-     * when present (remember-within-exercise). Otherwise prefills from the catalog
-     * exercise [ExerciseEntity.defaultEquipmentId] using [equipment].
+     * when present (remember-within-exercise). Otherwise prefills from catalog
+     * [ExerciseEntity.defaultEquipmentId] for part A and, for supersets, part B
+     * (resolved via workout exercise id and/or partA/partB names).
      */
     suspend fun addEmptySet(
         workoutExerciseId: String,
@@ -352,13 +353,26 @@ class GymRepository(private val db: AppDatabase) {
         val first = existing.minByOrNull { it.orderIndex }
         val we = workoutExercises.get(workoutExerciseId)
         val superset = we?.isSuperset == true
-        val defaultPreset = we
-            ?.let { exerciseDao.get(it.exerciseId)?.defaultEquipmentId }
-            ?.let { id -> equipment.find { it.id == id } }
-        val seed = when {
-            first != null -> first
-            defaultPreset != null -> setSeedFromPreset(defaultPreset)
-            else -> null
+        val seed = if (first != null) {
+            first
+        } else {
+            val aPreset = resolveDefaultEquipmentPreset(
+                preferredExerciseId = we?.exerciseId,
+                partName = if (superset) we?.partA else null,
+                excludeExerciseId = if (superset) we?.exerciseId else null,
+                equipment = equipment,
+            )
+            val bPreset = if (superset) {
+                resolveDefaultEquipmentPreset(
+                    preferredExerciseId = null,
+                    partName = we?.partB,
+                    excludeExerciseId = we?.exerciseId,
+                    equipment = equipment,
+                )
+            } else {
+                null
+            }
+            setSeedFromPresets(aPreset, bPreset, forSuperset = superset)
         }
         val next = SetEntity(
             id = UUID.randomUUID().toString(),
@@ -379,6 +393,59 @@ class GymRepository(private val db: AppDatabase) {
             bEquipmentId = if (superset) seed?.bEquipmentId else null,
         )
         replaceSets(workoutExerciseId, existing + next)
+    }
+
+    /**
+     * Prefers [preferredExerciseId]'s default; otherwise looks up a catalog exercise by
+     * [partName] (used for template supersets that store A/B names on a combined row).
+     */
+    private suspend fun resolveDefaultEquipmentPreset(
+        preferredExerciseId: String?,
+        partName: String?,
+        excludeExerciseId: String?,
+        equipment: List<EquipmentPreset>,
+    ): EquipmentPreset? {
+        preferredExerciseId
+            ?.let { exerciseDao.get(it)?.defaultEquipmentId }
+            ?.let { id -> equipment.find { it.id == id } }
+            ?.let { return it }
+
+        val name = partName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val match = exerciseDao.getAll()
+            .filter { it.name.equals(name, ignoreCase = true) }
+            .filter { excludeExerciseId == null || it.id != excludeExerciseId }
+            .firstOrNull { it.defaultEquipmentId != null }
+            ?: return null
+        val defId = match.defaultEquipmentId ?: return null
+        return equipment.find { it.id == defId }
+    }
+
+    private fun setSeedFromPresets(
+        a: EquipmentPreset?,
+        b: EquipmentPreset?,
+        forSuperset: Boolean,
+    ): SetEntity? {
+        if (a == null && b == null) return null
+        val aSeed = a?.let { setSeedFromPreset(it) }
+        val bSeed = b?.let { setSeedFromPreset(it) }
+        return SetEntity(
+            id = "",
+            workoutExerciseId = "",
+            orderIndex = 0,
+            weightKg = 0.0,
+            loadKind = aSeed?.loadKind ?: LoadKind.MACHINE,
+            reps = 0,
+            extraReps = null,
+            addedWeightKg = null,
+            note = null,
+            barKg = aSeed?.barKg,
+            equipmentId = aSeed?.equipmentId,
+            bWeightKg = if (forSuperset) 0.0 else null,
+            bLoadKind = if (forSuperset) (bSeed?.loadKind ?: LoadKind.MACHINE) else null,
+            bReps = if (forSuperset) 0 else null,
+            bBarKg = if (forSuperset) bSeed?.barKg else null,
+            bEquipmentId = if (forSuperset) bSeed?.equipmentId else null,
+        )
     }
 
     private fun setSeedFromPreset(preset: EquipmentPreset): SetEntity {
@@ -691,7 +758,15 @@ class GymRepository(private val db: AppDatabase) {
         )
         workoutExercises.updateMuscleGroupForExercise(row.exerciseId, row.muscleGroup)
         val name = row.nameSnapshot.trim()
-        exerciseDao.upsertPreserveFk(row.exerciseId, name, row.muscleGroup, null)
+        // For new combined-superset catalog rows, copy part A's default equipment when known.
+        // Singles pass null so COALESCE keeps the existing catalog default.
+        val defaultEqId = if (row.isSuperset) {
+            row.partA?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { exerciseDao.findByName(it)?.defaultEquipmentId }
+        } else {
+            null
+        }
+        exerciseDao.upsertPreserveFk(row.exerciseId, name, row.muscleGroup, defaultEqId)
     }
 
     private fun historyFor(
