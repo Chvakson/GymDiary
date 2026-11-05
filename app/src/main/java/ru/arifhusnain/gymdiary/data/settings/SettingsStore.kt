@@ -30,6 +30,16 @@ class SettingsStore(context: Context) {
         _themeMode.value = mode
     }
 
+    /** Per-workout «Показать выполненные» filter. Default: hide completed (false). */
+    fun showCompletedFor(workoutId: String): Boolean =
+        prefs.getBoolean(showCompletedKey(workoutId), false)
+
+    fun setShowCompleted(workoutId: String, show: Boolean) {
+        prefs.edit().putBoolean(showCompletedKey(workoutId), show).apply()
+    }
+
+    private fun showCompletedKey(workoutId: String): String = "show_completed_$workoutId"
+
     fun currentBar(): EquipmentPreset {
         val list = _equipment.value
         val bars = list.filter { it.kind == EquipmentKind.BAR }

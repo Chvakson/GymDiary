@@ -241,6 +241,185 @@ fun LineChart(
     }
 }
 
+/**
+ * One chart, two Y-axes: [primaryValues] (left, e.g. weight) and
+ * [secondaryValues] (right, e.g. reps). Same timed X as [LineChart].
+ */
+@Composable
+fun DualLineChart(
+    primaryValues: List<Float>,
+    secondaryValues: List<Float>,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    epochDays: List<Long> = emptyList(),
+    primaryColor: Color = MaterialTheme.colorScheme.primary,
+    secondaryColor: Color = Color(0xFF1E3A8A),
+    primaryPointColor: Color = MaterialTheme.colorScheme.tertiary,
+    secondaryPointColor: Color = Color(0xFF3B82F6),
+    selectedIndex: Int? = null,
+    onPointClick: ((Int) -> Unit)? = null,
+) {
+    val axisColor = MaterialTheme.colorScheme.outline
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val primaryLabelStyle = MaterialTheme.typography.labelSmall.copy(color = primaryColor)
+    val secondaryLabelStyle = MaterialTheme.typography.labelSmall.copy(color = secondaryColor)
+    val measurer = rememberTextMeasurer()
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val count = minOf(primaryValues.size, secondaryValues.size)
+    val days = remember(count, epochDays) {
+        if (epochDays.size == count) epochDays else emptyList()
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(220.dp)
+            .padding(top = 8.dp)
+            .onSizeChanged { boxSize = it }
+            .pointerInput(primaryValues, secondaryValues, days, boxSize, onPointClick) {
+                if (onPointClick == null || count == 0 || boxSize.width == 0) return@pointerInput
+                detectTapGestures { tap ->
+                    val w = boxSize.width.toFloat()
+                    val h = boxSize.height.toFloat()
+                    val left = 40.dp.toPx()
+                    val right = 40.dp.toPx()
+                    val bottomPad = 28.dp.toPx()
+                    val top = 12.dp.toPx()
+                    val chartW = w - left - right
+                    fun xAt(i: Int): Float = timedX(i, count, days, left, chartW)
+                    val hit = 22.dp.toPx()
+                    val index = (0 until count).minByOrNull { i ->
+                        abs(tap.x - xAt(i))
+                    } ?: return@detectTapGestures
+                    if (abs(tap.x - xAt(index)) <= hit && tap.y in top..(h - bottomPad)) {
+                        onPointClick(index)
+                    }
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            if (count == 0) return@Canvas
+            val left = 40.dp.toPx()
+            val right = 40.dp.toPx()
+            val bottomPad = 28.dp.toPx()
+            val top = 12.dp.toPx()
+            val chartW = size.width - left - right
+            val chartH = size.height - bottomPad - top
+            val pMin = primaryValues.take(count).min()
+            val pMax = primaryValues.take(count).max().coerceAtLeast(pMin + 1f)
+            val sMin = secondaryValues.take(count).min()
+            val sMax = secondaryValues.take(count).max().coerceAtLeast(sMin + 1f)
+            fun xAt(i: Int): Float = timedX(i, count, days, left, chartW)
+            fun yPrimary(v: Float): Float {
+                val t = (v - pMin) / (pMax - pMin)
+                return top + chartH * (1f - t)
+            }
+            fun ySecondary(v: Float): Float {
+                val t = (v - sMin) / (sMax - sMin)
+                return top + chartH * (1f - t)
+            }
+            drawLine(
+                color = axisColor,
+                start = Offset(left, top),
+                end = Offset(left, top + chartH),
+                strokeWidth = 1.dp.toPx(),
+            )
+            drawLine(
+                color = axisColor,
+                start = Offset(left + chartW, top),
+                end = Offset(left + chartW, top + chartH),
+                strokeWidth = 1.dp.toPx(),
+            )
+            drawLine(
+                color = axisColor,
+                start = Offset(left, top + chartH),
+                end = Offset(left + chartW, top + chartH),
+                strokeWidth = 1.dp.toPx(),
+            )
+            val pMaxLayout = measurer.measure(pMax.toInt().toString(), primaryLabelStyle)
+            val pMinLayout = measurer.measure(pMin.toInt().toString(), primaryLabelStyle)
+            drawText(pMaxLayout, topLeft = Offset(0f, top - 4.dp.toPx()))
+            drawText(pMinLayout, topLeft = Offset(0f, top + chartH - pMinLayout.size.height))
+            val sMaxLayout = measurer.measure(sMax.toInt().toString(), secondaryLabelStyle)
+            val sMinLayout = measurer.measure(sMin.toInt().toString(), secondaryLabelStyle)
+            drawText(
+                sMaxLayout,
+                topLeft = Offset(size.width - sMaxLayout.size.width, top - 4.dp.toPx()),
+            )
+            drawText(
+                sMinLayout,
+                topLeft = Offset(
+                    size.width - sMinLayout.size.width,
+                    top + chartH - sMinLayout.size.height,
+                ),
+            )
+            if (count == 1) {
+                drawCircle(
+                    primaryPointColor,
+                    radius = if (selectedIndex == 0) 7.dp.toPx() else 5.dp.toPx(),
+                    center = Offset(xAt(0), yPrimary(primaryValues[0])),
+                )
+                drawCircle(
+                    secondaryPointColor,
+                    radius = if (selectedIndex == 0) 6.dp.toPx() else 4.dp.toPx(),
+                    center = Offset(xAt(0), ySecondary(secondaryValues[0])),
+                )
+            } else {
+                val primaryPath = Path()
+                val secondaryPath = Path()
+                for (i in 0 until count) {
+                    val px = Offset(xAt(i), yPrimary(primaryValues[i]))
+                    val sx = Offset(xAt(i), ySecondary(secondaryValues[i]))
+                    if (i == 0) {
+                        primaryPath.moveTo(px.x, px.y)
+                        secondaryPath.moveTo(sx.x, sx.y)
+                    } else {
+                        primaryPath.lineTo(px.x, px.y)
+                        secondaryPath.lineTo(sx.x, sx.y)
+                    }
+                }
+                drawPath(
+                    primaryPath,
+                    color = primaryColor,
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawPath(
+                    secondaryPath,
+                    color = secondaryColor,
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                )
+                for (i in 0 until count) {
+                    drawCircle(
+                        primaryPointColor,
+                        radius = if (i == selectedIndex) 6.dp.toPx() else 4.dp.toPx(),
+                        center = Offset(xAt(i), yPrimary(primaryValues[i])),
+                    )
+                    drawCircle(
+                        secondaryPointColor,
+                        radius = if (i == selectedIndex) 5.dp.toPx() else 3.5.dp.toPx(),
+                        center = Offset(xAt(i), ySecondary(secondaryValues[i])),
+                    )
+                }
+            }
+            val first = labels.firstOrNull().orEmpty()
+            val last = labels.lastOrNull().orEmpty()
+            val firstLayout = measurer.measure(first, labelStyle)
+            val lastLayout = measurer.measure(last, labelStyle)
+            drawText(firstLayout, topLeft = Offset(left, size.height - firstLayout.size.height))
+            if (labels.size > 1 && first != last) {
+                drawText(
+                    lastLayout,
+                    topLeft = Offset(
+                        (size.width - right - lastLayout.size.width).coerceAtLeast(left),
+                        size.height - lastLayout.size.height,
+                    ),
+                )
+            }
+        }
+    }
+}
+
 /** Map index → X using real epoch-day span when available; else even spacing. */
 private fun timedX(
     index: Int,

@@ -47,6 +47,9 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercises")
     suspend fun getAll(): List<ExerciseEntity>
 
+    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<ExerciseEntity>>
+
     @Query("DELETE FROM exercises")
     suspend fun deleteAll()
 }

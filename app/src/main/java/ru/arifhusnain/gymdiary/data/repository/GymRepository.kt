@@ -20,6 +20,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
 import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.domain.Dates
+import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.Notation
 import java.util.UUID
 
@@ -40,6 +41,7 @@ data class HistoryLine(
     val dateLabel: String,
     val text: String,
     val setLines: List<String>,
+    val comment: String? = null,
     val isCurrentWorkout: Boolean,
 )
 
@@ -201,6 +203,80 @@ class GymRepository(private val db: AppDatabase) {
         return workoutId
     }
 
+    fun observeExerciseCatalog(): Flow<List<ProgressExercise>> =
+        exerciseDao.observeAll().map { rows ->
+            rows
+                .map {
+                    ProgressExercise(
+                        id = it.id,
+                        name = it.name,
+                        muscleGroup = it.muscleGroup,
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+        }
+
+    /**
+     * Adds an exercise to an existing workout. Reuses [existingExerciseId] or a catalog
+     * match by name (ignore case); otherwise creates a new exercise. Skips if that
+     * exercise is already on the workout.
+     */
+    suspend fun addExerciseToWorkout(
+        workoutId: String,
+        name: String,
+        muscleGroup: MuscleGroup,
+        existingExerciseId: String? = null,
+    ): String? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        if (workouts.get(workoutId) == null) return null
+        val onWorkout = workoutExercises.forWorkout(workoutId)
+        val groupName = muscleGroup.name
+        val exerciseId = when {
+            !existingExerciseId.isNullOrBlank() -> {
+                exerciseDao.upsertPreserveFk(existingExerciseId, trimmed, groupName)
+                existingExerciseId
+            }
+            else -> {
+                val match = exerciseDao.getAll()
+                    .find { it.name.equals(trimmed, ignoreCase = true) }
+                if (match != null) {
+                    exerciseDao.upsertPreserveFk(
+                        match.id,
+                        match.name,
+                        match.muscleGroup ?: groupName,
+                    )
+                    match.id
+                } else {
+                    val id = UUID.randomUUID().toString()
+                    exerciseDao.upsertPreserveFk(id, trimmed, groupName)
+                    id
+                }
+            }
+        }
+        onWorkout.find { it.exerciseId == exerciseId }?.let { return it.id }
+        val weId = UUID.randomUUID().toString()
+        val order = (onWorkout.maxOfOrNull { it.orderIndex } ?: -1) + 1
+        workoutExercises.insertAll(
+            listOf(
+                WorkoutExerciseEntity(
+                    id = weId,
+                    workoutId = workoutId,
+                    exerciseId = exerciseId,
+                    nameSnapshot = trimmed,
+                    orderIndex = order,
+                    isDone = false,
+                    notes = null,
+                    isSuperset = false,
+                    partA = null,
+                    partB = null,
+                    muscleGroup = groupName,
+                ),
+            ),
+        )
+        return weId
+    }
+
     suspend fun setDone(workoutExerciseId: String, done: Boolean) {
         val we = workoutExercises.get(workoutExerciseId) ?: return
         workoutExercises.update(we.copy(isDone = done))
@@ -240,24 +316,25 @@ class GymRepository(private val db: AppDatabase) {
 
     suspend fun addEmptySet(workoutExerciseId: String) {
         val existing = sets.forWorkoutExercise(workoutExerciseId)
+        val first = existing.minByOrNull { it.orderIndex }
         val superset = workoutExercises.get(workoutExerciseId)?.isSuperset == true
         val next = SetEntity(
             id = UUID.randomUUID().toString(),
             workoutExerciseId = workoutExerciseId,
             orderIndex = existing.size,
             weightKg = 0.0,
-            loadKind = LoadKind.MACHINE,
+            loadKind = first?.loadKind ?: LoadKind.MACHINE,
             reps = 0,
             extraReps = null,
             addedWeightKg = null,
             note = null,
-            barKg = null,
-            equipmentId = null,
+            barKg = first?.barKg,
+            equipmentId = first?.equipmentId,
             bWeightKg = if (superset) 0.0 else null,
-            bLoadKind = if (superset) LoadKind.MACHINE else null,
+            bLoadKind = if (superset) (first?.bLoadKind ?: LoadKind.MACHINE) else null,
             bReps = if (superset) 0 else null,
-            bBarKg = null,
-            bEquipmentId = null,
+            bBarKg = if (superset) first?.bBarKg else null,
+            bEquipmentId = if (superset) first?.bEquipmentId else null,
         )
         replaceSets(workoutExerciseId, existing + next)
     }
@@ -578,6 +655,7 @@ class GymRepository(private val db: AppDatabase) {
                 dateLabel = Dates.format(workout.epochDay),
                 text = setLines.joinToString("\n").ifBlank { "—" },
                 setLines = setLines.ifEmpty { listOf("—") },
+                comment = we.notes?.trim()?.takeIf { it.isNotEmpty() },
                 isCurrentWorkout = we.workoutId == currentWorkoutId,
             )
         }

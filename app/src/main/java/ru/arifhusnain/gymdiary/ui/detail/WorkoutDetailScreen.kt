@@ -36,11 +36,15 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -83,6 +87,9 @@ import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.data.repository.ExerciseCard
 import ru.arifhusnain.gymdiary.data.repository.HistoryLine
+import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
+import ru.arifhusnain.gymdiary.domain.MuscleGroup
+import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import ru.arifhusnain.gymdiary.ui.bringIntoViewWhenFocused
@@ -102,9 +109,11 @@ fun WorkoutDetailScreen(
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     val equipment by viewModel.equipment.collectAsStateWithLifecycle()
     val defaultBarKg by viewModel.barWeightKg.collectAsStateWithLifecycle()
+    val catalog by viewModel.catalog.collectAsStateWithLifecycle()
+    val onlyLogged by viewModel.showCompleted.collectAsStateWithLifecycle()
     var historyFor by remember { mutableStateOf<ExerciseCard?>(null) }
     var expandedId by remember { mutableStateOf<String?>(null) }
-    var onlyLogged by remember { mutableStateOf(false) }
+    var addExerciseOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -237,6 +246,16 @@ fun WorkoutDetailScreen(
                     )
                 }
                 item {
+                    OutlinedButton(
+                        onClick = { addExerciseOpen = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Добавить упражнение")
+                    }
+                }
+                item {
                     Spacer(Modifier.height(8.dp))
                     if (current.workout.status == WorkoutStatus.DRAFT) {
                         Button(
@@ -275,7 +294,7 @@ fun WorkoutDetailScreen(
                     )
                     Switch(
                         checked = onlyLogged,
-                        onCheckedChange = { onlyLogged = it },
+                        onCheckedChange = viewModel::setShowCompleted,
                     )
                 }
             }
@@ -319,6 +338,18 @@ fun WorkoutDetailScreen(
             onDismiss = { historyFor = null },
         )
     }
+
+    if (addExerciseOpen) {
+        AddExerciseDialog(
+            catalog = catalog,
+            alreadyOnWorkout = detail?.exercises.orEmpty().map { it.workoutExercise.exerciseId }.toSet(),
+            onDismiss = { addExerciseOpen = false },
+            onConfirm = { name, group, existingId ->
+                viewModel.addExercise(name, group, existingId)
+                addExerciseOpen = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -360,6 +391,7 @@ private fun ExerciseBlock(
                 expanded = expanded,
                 showSummary = !expanded,
                 summaryLines = Notation.formatSetLines(card.currentSets),
+                comment = card.workoutExercise.notes,
                 onDone = onDone,
                 onToggleExpand = onToggleExpand,
                 onHistory = onHistory,
@@ -414,6 +446,7 @@ private fun ExerciseHeaderRow(
     expanded: Boolean,
     showSummary: Boolean,
     summaryLines: List<String> = emptyList(),
+    comment: String? = null,
     setLabel: String? = null,
     onDone: (Boolean) -> Unit,
     onToggleExpand: () -> Unit,
@@ -421,6 +454,7 @@ private fun ExerciseHeaderRow(
     onAddSet: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val trimmedComment = comment?.trim()?.takeIf { it.isNotEmpty() }
     Row(verticalAlignment = Alignment.Top, modifier = modifier.fillMaxWidth()) {
         Checkbox(
             checked = done,
@@ -470,6 +504,16 @@ private fun ExerciseHeaderRow(
                             )
                         }
                     }
+                }
+                if (trimmedComment != null) {
+                    Text(
+                        trimmedComment,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
         }
@@ -613,7 +657,7 @@ private fun MovementBlock(
             LoadKind.MACHINE
         }
     val typedKg = if (useBar) (weightKg - selectedBarKg).coerceAtLeast(0.0) else weightKg
-    var weightText by remember(setId, side, useBar) {
+    var weightText by remember(setId, side) {
         mutableStateOf(if (typedKg == 0.0) "" else Notation.formatKg(typedKg))
     }
     val liveTyped = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -718,22 +762,60 @@ private fun MovementBlock(
                 },
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                equipment.forEach { item ->
+                val bars = equipment.filter { it.kind == EquipmentKind.BAR }
+                val others = equipment.filter { it.kind == EquipmentKind.OTHER }
+                if (bars.isNotEmpty()) {
                     DropdownMenuItem(
-                        text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
-                        onClick = {
-                            if (item.kind == EquipmentKind.BAR) {
-                                val plates = if (useBar) typedKg else 0.0
+                        text = {
+                            Text(
+                                "Гриф",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        onClick = {},
+                        enabled = false,
+                    )
+                    bars.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
+                            onClick = {
+                                // Keep already typed plates/weight when switching bars or from other.
+                                val plates = liveTyped
                                 onWeightKind(item.kg + plates, LoadKind.BAR, item.kg, item.id)
-                            } else {
+                                menu = false
+                            },
+                        )
+                    }
+                }
+                if (bars.isNotEmpty() && others.isNotEmpty()) {
+                    HorizontalDivider(Modifier = Modifier.padding(vertical = 4.dp))
+                }
+                if (others.isNotEmpty()) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Остальное",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        onClick = {},
+                        enabled = false,
+                    )
+                    others.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
+                            onClick = {
                                 val kind =
                                     if (item.pair) LoadKind.PAIR_DUMBBELLS else LoadKind.MACHINE
-                                val keep = if (useBar) liveTyped else typedKg
-                                onWeightKind(keep, kind, null, item.id)
-                            }
-                            menu = false
-                        },
-                    )
+                                onWeightKind(liveTyped, kind, null, item.id)
+                                menu = false
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -833,6 +915,14 @@ private fun HistoryDialog(
                                 softWrap = false,
                             )
                         }
+                        line.comment?.let { comment ->
+                            Text(
+                                comment,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -841,4 +931,142 @@ private fun HistoryDialog(
             TextButton(onClick = onDismiss) { Text("Закрыть") }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddExerciseDialog(
+    catalog: List<ProgressExercise>,
+    alreadyOnWorkout: Set<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, group: MuscleGroup, existingId: String?) -> Unit,
+) {
+    var newName by remember { mutableStateOf("") }
+    var newGroup by remember { mutableStateOf(MuscleGroup.OTHER) }
+    var groupTouched by remember { mutableStateOf(false) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    val suggestions = remember(newName, catalog, alreadyOnWorkout) {
+        val q = newName.trim()
+        catalog
+            .filter { it.id !in alreadyOnWorkout }
+            .filter {
+                q.isEmpty() || it.name.contains(q, ignoreCase = true)
+            }
+            .take(8)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Добавить упражнение") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { text ->
+                        newName = text
+                        selectedId = null
+                        if (!groupTouched && text.isNotBlank()) {
+                            newGroup = MuscleGroups.classify(text)
+                        }
+                    },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (suggestions.isNotEmpty()) {
+                    Text(
+                        "Из каталога",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    suggestions.forEach { item ->
+                        val selected = selectedId == item.id
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedId = item.id
+                                    newName = item.name
+                                    if (!groupTouched) {
+                                        newGroup = MuscleGroups.resolve(item.muscleGroup, item.name)
+                                    }
+                                },
+                        ) {
+                            Text(
+                                item.name,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                MuscleGroupDropdown(
+                    selected = newGroup,
+                    onSelect = {
+                        groupTouched = true
+                        newGroup = it
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(newName, newGroup, selectedId)
+                },
+                enabled = newName.trim().isNotEmpty(),
+            ) { Text("Добавить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MuscleGroupDropdown(
+    selected: MuscleGroup,
+    onSelect: (MuscleGroup) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = modifier,
+    ) {
+        OutlinedTextField(
+            value = selected.title,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text("Группа", maxLines = 1, softWrap = false) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            MuscleGroups.all.forEach { group ->
+                DropdownMenuItem(
+                    text = { Text(group.title) },
+                    onClick = {
+                        onSelect(group)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
 }

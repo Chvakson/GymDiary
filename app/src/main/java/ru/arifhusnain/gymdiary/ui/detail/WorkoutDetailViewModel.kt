@@ -2,12 +2,15 @@ package ru.arifhusnain.gymdiary.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
+import ru.arifhusnain.gymdiary.domain.MuscleGroup
 
 class WorkoutDetailViewModel(
     private val repository: GymRepository,
@@ -21,6 +24,25 @@ class WorkoutDetailViewModel(
     )
     val barWeightKg = settings.barWeightKg
     val equipment = settings.equipment
+    val catalog = repository.observeExerciseCatalog().stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        emptyList(),
+    )
+
+    private val _showCompleted = MutableStateFlow(settings.showCompletedFor(workoutId))
+    val showCompleted = _showCompleted.asStateFlow()
+
+    fun setShowCompleted(show: Boolean) {
+        settings.setShowCompleted(workoutId, show)
+        _showCompleted.value = show
+    }
+
+    fun addExercise(name: String, muscleGroup: MuscleGroup, existingExerciseId: String? = null) {
+        viewModelScope.launch {
+            repository.addExerciseToWorkout(workoutId, name, muscleGroup, existingExerciseId)
+        }
+    }
 
     fun setDone(workoutExerciseId: String, done: Boolean) {
         viewModelScope.launch { repository.setDone(workoutExerciseId, done) }

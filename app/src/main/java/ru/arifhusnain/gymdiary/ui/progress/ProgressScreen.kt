@@ -1,7 +1,9 @@
 package ru.arifhusnain.gymdiary.ui.progress
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,7 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -49,8 +54,6 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 
-private enum class ProgressMetric { WEIGHT, REPS }
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProgressScreen(
@@ -64,12 +67,13 @@ fun ProgressScreen(
     val series by viewModel.series.collectAsStateWithLifecycle()
     val selectedName = snapshot.exercises.find { it.id == selectedId }?.name.orEmpty()
     var selectedPoint by remember { mutableStateOf<ProgressPoint?>(null) }
-    var metric by rememberSaveable { mutableStateOf(ProgressMetric.WEIGHT) }
     val selectedIndex = selectedPoint?.let { point ->
         series.indexOfFirst {
             it.epochDay == point.epochDay && it.setLines == point.setLines
         }.takeIf { it >= 0 }
     }
+    val weightLine = WeightLineEmerald
+    val repsLine = RepsLineDarkBlue
 
     Scaffold(
         topBar = {
@@ -120,7 +124,7 @@ fun ProgressScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "Выбери группу мышц, затем упражнение. Макс. вес и сумма повторов за тренировку — тап по точке или столбцу для деталей.",
+                            "Выбери группу мышц, затем упражнение. Вес и повторы на одном графике — тап по точке для деталей.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -186,75 +190,30 @@ fun ProgressScreen(
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                             } else {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 8.dp),
+                                        .padding(top = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        FilterChip(
-                                            selected = metric == ProgressMetric.WEIGHT,
-                                            onClick = { metric = ProgressMetric.WEIGHT },
-                                            label = {
-                                                Text("Вес", maxLines = 1, softWrap = false)
-                                            },
-                                        )
-                                        FilterChip(
-                                            selected = metric == ProgressMetric.REPS,
-                                            onClick = { metric = ProgressMetric.REPS },
-                                            label = {
-                                                Text("Повторы", maxLines = 1, softWrap = false)
-                                            },
-                                        )
-                                    }
+                                    ChartLegendSwatch(color = weightLine, label = "Вес, кг")
+                                    ChartLegendSwatch(color = repsLine, label = "Повторы")
                                 }
-                                val epochDays = series.map { it.epochDay }
-                                val dateLabels = series.map { it.dateLabel }
-                                when (metric) {
-                                    ProgressMetric.WEIGHT -> {
-                                        Text(
-                                            "Вес, кг",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 10.dp),
-                                        )
-                                        LineChart(
-                                            values = series.map { it.maxKg.toFloat() },
-                                            labels = dateLabels,
-                                            epochDays = epochDays,
-                                            lineColor = MaterialTheme.colorScheme.primary,
-                                            pointColor = MaterialTheme.colorScheme.tertiary,
-                                            selectedIndex = selectedIndex,
-                                            onPointClick = { index ->
-                                                selectedPoint = series[index]
-                                            },
-                                        )
-                                    }
-                                    ProgressMetric.REPS -> {
-                                        Text(
-                                            "Повторы",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 10.dp),
-                                        )
-                                        LineChart(
-                                            values = series.map { it.totalReps.toFloat() },
-                                            labels = dateLabels,
-                                            epochDays = epochDays,
-                                            lineColor = RepsLineDarkBlue,
-                                            pointColor = RepsPointBlue,
-                                            selectedIndex = selectedIndex,
-                                            onPointClick = { index ->
-                                                selectedPoint = series[index]
-                                            },
-                                        )
-                                    }
-                                }
+                                DualLineChart(
+                                    primaryValues = series.map { it.maxKg.toFloat() },
+                                    secondaryValues = series.map { it.totalReps.toFloat() },
+                                    labels = series.map { it.dateLabel },
+                                    epochDays = series.map { it.epochDay },
+                                    primaryColor = weightLine,
+                                    secondaryColor = repsLine,
+                                    primaryPointColor = WeightPointEmerald,
+                                    secondaryPointColor = RepsPointBlue,
+                                    selectedIndex = selectedIndex,
+                                    onPointClick = { index ->
+                                        selectedPoint = series[index]
+                                    },
+                                )
                                 val last = series.last()
                                 val first = series.first()
                                 val deltaKg = last.maxKg - first.maxKg
@@ -416,8 +375,29 @@ private fun MuscleGroupAccordion(
     }
 }
 
+private val WeightLineEmerald = Color(0xFF10B981)
+private val WeightPointEmerald = Color(0xFF059669)
 private val RepsLineDarkBlue = Color(0xFF1E3A8A)
 private val RepsPointBlue = Color(0xFF3B82F6)
+
+@Composable
+private fun ChartLegendSwatch(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .background(color, CircleShape),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
 
 private fun formatKgLine(kg: Double): String =
     if (kg <= 0.0) "свой вес" else "${Notation.formatKg(kg)} кг"
