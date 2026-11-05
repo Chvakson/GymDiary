@@ -340,8 +340,8 @@ fun WorkoutDetailScreen(
             excludeIds = detail?.exercises.orEmpty().map { it.workoutExercise.exerciseId }.toSet(),
             title = "Упражнение из каталога",
             onDismiss = { addExerciseOpen = false },
-            onPick = { exercise ->
-                viewModel.addCatalogExercise(exercise.id)
+            onConfirm = { picked ->
+                picked.firstOrNull()?.let { viewModel.addCatalogExercise(it.id) }
                 addExerciseOpen = false
             },
         )

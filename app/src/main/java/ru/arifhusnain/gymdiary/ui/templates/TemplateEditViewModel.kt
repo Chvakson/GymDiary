@@ -73,6 +73,25 @@ class TemplateEditViewModel(
         )
     }
 
+    /** Pair-only schema: exactly two catalog exercises → one isSuperset row (A + B). */
+    fun addCatalogSuperset(partA: ProgressExercise, partB: ProgressExercise) {
+        if (partA.id == partB.id) return
+        val current = _drafts.value
+        val name = "${partA.name.trim()} и ${partB.name.trim()}"
+        _drafts.value = current + TemplateExerciseEntity(
+            id = UUID.randomUUID().toString(),
+            templateId = templateId,
+            // New catalog id; saveTemplate → persistExerciseFromTemplate upserts it.
+            exerciseId = UUID.randomUUID().toString(),
+            nameSnapshot = name,
+            orderIndex = current.size,
+            isSuperset = true,
+            partA = partA.name.trim(),
+            partB = partB.name.trim(),
+            muscleGroup = partA.muscleGroup,
+        )
+    }
+
     fun removeExercise(id: String) {
         _drafts.value = _drafts.value
             .filter { it.id != id }

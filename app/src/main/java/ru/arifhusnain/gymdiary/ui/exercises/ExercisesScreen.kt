@@ -1,7 +1,6 @@
 package ru.arifhusnain.gymdiary.ui.exercises
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -52,6 +50,7 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
+import ru.arifhusnain.gymdiary.ui.MuscleGroupChipBar
 import ru.arifhusnain.gymdiary.ui.templates.MuscleGroupDropdown
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -241,32 +240,6 @@ fun ExercisesScreen(
                 TextButton(onClick = { pendingDelete = null }) { Text("Отмена") }
             },
         )
-    }
-}
-
-@Composable
-private fun MuscleGroupChipBar(
-    selected: String?,
-    onSelect: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilterChip(
-            selected = selected == null,
-            onClick = { onSelect(null) },
-            label = { Text("Все", maxLines = 1, softWrap = false) },
-        )
-        MuscleGroups.all.forEach { group ->
-            FilterChip(
-                selected = selected == group.name,
-                onClick = { onSelect(group.name) },
-                label = { Text(group.title, maxLines = 1, softWrap = false) },
-            )
-        }
     }
 }
 

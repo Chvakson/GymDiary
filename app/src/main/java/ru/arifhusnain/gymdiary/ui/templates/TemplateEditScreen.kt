@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -50,6 +49,8 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 
+private enum class AddPickerMode { Single, Superset }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplateEditScreen(
@@ -60,7 +61,7 @@ fun TemplateEditScreen(
     val rows by viewModel.drafts.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var addOpen by remember { mutableStateOf(false) }
+    var addMode by remember { mutableStateOf<AddPickerMode?>(null) }
     var pendingRemove by remember { mutableStateOf<TemplateExerciseEntity?>(null) }
 
     LaunchedEffect(viewModel) {
@@ -112,7 +113,7 @@ fun TemplateEditScreen(
             }
             item {
                 Text(
-                    "Выбери упражнения из каталога. Суперсет — два движения в одном подходе (A затем B). Нажми «Сохранить» вверху.",
+                    "Добавь упражнение или суперсет из каталога. Суперсет — два движения в одном подходе (A затем B). Нажми «Сохранить» вверху.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -126,11 +127,19 @@ fun TemplateEditScreen(
                 )
             }
             item {
-                OutlinedButton(
-                    onClick = { addOpen = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Добавить упражнение")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { addMode = AddPickerMode.Single },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Добавить упражнение")
+                    }
+                    OutlinedButton(
+                        onClick = { addMode = AddPickerMode.Superset },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Добавить суперсет")
+                    }
                 }
             }
         }
@@ -155,17 +164,36 @@ fun TemplateEditScreen(
         )
     }
 
-    if (addOpen) {
-        CatalogPickerDialog(
-            catalog = catalog,
-            excludeIds = rows.map { it.exerciseId }.toSet(),
-            title = "Упражнение из каталога",
-            onDismiss = { addOpen = false },
-            onPick = { exercise ->
-                viewModel.addCatalogExercise(exercise)
-                addOpen = false
-            },
-        )
+    when (addMode) {
+        AddPickerMode.Single -> {
+            CatalogPickerDialog(
+                catalog = catalog,
+                excludeIds = rows.map { it.exerciseId }.toSet(),
+                title = "Упражнение из каталога",
+                requireCount = 1,
+                onDismiss = { addMode = null },
+                onConfirm = { picked ->
+                    picked.firstOrNull()?.let(viewModel::addCatalogExercise)
+                    addMode = null
+                },
+            )
+        }
+        AddPickerMode.Superset -> {
+            CatalogPickerDialog(
+                catalog = catalog,
+                excludeIds = rows.map { it.exerciseId }.toSet(),
+                title = "Суперсет из каталога",
+                requireCount = 2,
+                onDismiss = { addMode = null },
+                onConfirm = { picked ->
+                    if (picked.size >= 2) {
+                        viewModel.addCatalogSuperset(picked[0], picked[1])
+                    }
+                    addMode = null
+                },
+            )
+        }
+        null -> Unit
     }
 }
 
@@ -189,7 +217,17 @@ private fun TemplateExerciseEditor(
                     name = it
                     onChange(row.copy(nameSnapshot = it))
                 },
-                label = { Text("${index + 1}. упражнение", maxLines = 1, softWrap = false) },
+                label = {
+                    Text(
+                        if (row.isSuperset) {
+                            "${index + 1}. суперсет"
+                        } else {
+                            "${index + 1}. упражнение"
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
@@ -209,25 +247,6 @@ private fun TemplateExerciseEditor(
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = "Удалить упражнение")
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(
-                checked = row.isSuperset,
-                onCheckedChange = { checked ->
-                    val a = partA.ifBlank { name.split(" и ").firstOrNull()?.trim().orEmpty() }
-                    val b = partB.ifBlank { name.split(" и ").getOrNull(1)?.trim().orEmpty() }
-                    partA = a
-                    partB = b
-                    onChange(
-                        row.copy(
-                            isSuperset = checked,
-                            partA = a.ifBlank { null },
-                            partB = b.ifBlank { null },
-                        ),
-                    )
-                },
-            )
-            Text("суперсет (A и B)", maxLines = 1, softWrap = false)
         }
         if (row.isSuperset) {
             OutlinedTextField(
