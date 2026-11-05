@@ -1,6 +1,7 @@
 package ru.arifhusnain.gymdiary.ui.detail
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +41,6 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -790,7 +790,13 @@ private fun MovementBlock(
                     }
                 }
                 if (bars.isNotEmpty() && others.isNotEmpty()) {
-                    HorizontalDivider(Modifier = Modifier.padding(vertical = 4.dp))
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp, horizontal = 12.dp)
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
                 }
                 if (others.isNotEmpty()) {
                     DropdownMenuItem(
