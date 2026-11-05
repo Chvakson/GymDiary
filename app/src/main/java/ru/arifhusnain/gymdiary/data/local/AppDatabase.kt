@@ -29,7 +29,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
         WorkoutExerciseEntity::class,
         SetEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -58,6 +58,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 )
                 .build()
     }
@@ -137,5 +138,11 @@ private val MIGRATION_5_6 = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE exercises ADD COLUMN muscleGroup TEXT")
         db.execSQL("ALTER TABLE template_exercises ADD COLUMN muscleGroup TEXT")
         db.execSQL("ALTER TABLE workout_exercises ADD COLUMN muscleGroup TEXT")
+    }
+}
+
+private val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE exercises ADD COLUMN defaultEquipmentId TEXT")
     }
 }

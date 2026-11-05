@@ -64,7 +64,7 @@ fun GymDiaryApp() {
         }
         composable("exercises") {
             val vm: ExercisesViewModel = viewModel(
-                factory = AppViewModelFactory(repo),
+                factory = AppViewModelFactory(repo, settings = settings),
             )
             ExercisesScreen(
                 viewModel = vm,

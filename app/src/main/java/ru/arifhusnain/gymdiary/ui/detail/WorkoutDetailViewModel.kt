@@ -53,7 +53,7 @@ class WorkoutDetailViewModel(
 
     fun addSet(workoutExerciseId: String) {
         viewModelScope.launch {
-            repository.addEmptySet(workoutExerciseId)
+            repository.addEmptySet(workoutExerciseId, settings.equipment.value)
         }
     }
 

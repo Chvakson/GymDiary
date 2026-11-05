@@ -13,6 +13,8 @@ data class ExerciseEntity(
     val name: String,
     /** [ru.arifhusnain.gymdiary.domain.MuscleGroup] name, or null = unknown / heuristic. */
     val muscleGroup: String? = null,
+    /** Optional default equipment preset id from settings catalog. */
+    val defaultEquipmentId: String? = null,
 )
 
 @Entity(tableName = "templates")

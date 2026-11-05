@@ -65,7 +65,7 @@ object GymBackupJson {
         root.put("format", WorkoutsBackup.FORMAT)
         root.put("version", backup.version)
         root.put("exportedAtMillis", backup.exportedAtMillis)
-        root.put("exercises", encodeExercises(backup.exercises))
+        root.put("exercises", encodeExercises(backup.exercises, backup.settings.equipment))
         root.put("workouts", encodeWorkoutsList(backup.workouts))
         root.put("workoutExercises", encodeWorkoutExercises(backup.workoutExercises))
         root.put("sets", encodeSets(backup.sets))
@@ -78,7 +78,7 @@ object GymBackupJson {
         root.put("format", TemplatesBackup.FORMAT)
         root.put("version", backup.version)
         root.put("exportedAtMillis", backup.exportedAtMillis)
-        root.put("exercises", encodeExercises(backup.exercises))
+        root.put("exercises", encodeExercises(backup.exercises, emptyList()))
         root.put("templates", encodeTemplatesList(backup.templates))
         root.put("templateExercises", encodeTemplateExercises(backup.templateExercises))
         return root.toString(2)
@@ -88,16 +88,17 @@ object GymBackupJson {
         val root = JSONObject(raw)
         requireFormat(root, WorkoutsBackup.FORMAT, WorkoutsBackup.CURRENT_VERSION)
         val settingsObj = root.optJSONObject("settings") ?: JSONObject()
+        val equipment = decodeEquipment(settingsObj.optJSONArray("equipment"))
         return WorkoutsBackup(
             version = root.optInt("version", 0),
             exportedAtMillis = root.optLong("exportedAtMillis", 0L),
-            exercises = decodeExercises(root.optJSONArray("exercises")),
+            exercises = decodeExercises(root.optJSONArray("exercises"), equipment),
             workouts = decodeWorkoutsList(root.optJSONArray("workouts")),
             workoutExercises = decodeWorkoutExercises(root.optJSONArray("workoutExercises")),
             sets = decodeSets(root.optJSONArray("sets")),
             settings = SettingsBackup(
                 defaultBarId = settingsObj.optString("defaultBarId"),
-                equipment = decodeEquipment(settingsObj.optJSONArray("equipment")),
+                equipment = equipment,
             ),
         )
     }
@@ -108,7 +109,7 @@ object GymBackupJson {
         return TemplatesBackup(
             version = root.optInt("version", 0),
             exportedAtMillis = root.optLong("exportedAtMillis", 0L),
-            exercises = decodeExercises(root.optJSONArray("exercises")),
+            exercises = decodeExercises(root.optJSONArray("exercises"), emptyList()),
             templates = decodeTemplatesList(root.optJSONArray("templates")),
             templateExercises = decodeTemplateExercises(root.optJSONArray("templateExercises")),
         )
@@ -134,14 +135,22 @@ object GymBackupJson {
         }
     }
 
-    private fun encodeExercises(items: List<ExerciseEntity>): JSONArray =
+    private fun encodeExercises(
+        items: List<ExerciseEntity>,
+        equipment: List<EquipmentPreset>,
+    ): JSONArray =
         JSONArray().also { arr ->
             items.forEach { e ->
+                val eqName = e.defaultEquipmentId?.let { id ->
+                    equipment.find { it.id == id }?.name
+                }
                 arr.put(
                     JSONObject()
                         .put("id", e.id)
                         .put("name", e.name)
-                        .put("muscleGroup", e.muscleGroup ?: MuscleGroup.OTHER.name),
+                        .put("muscleGroup", e.muscleGroup ?: MuscleGroup.OTHER.name)
+                        .put("defaultEquipmentId", e.defaultEquipmentId)
+                        .put("defaultEquipmentName", eqName),
                 )
             }
         }
@@ -258,12 +267,27 @@ object GymBackupJson {
                 },
             )
 
-    private fun decodeExercises(arr: JSONArray?): List<ExerciseEntity> =
+    private fun decodeExercises(
+        arr: JSONArray?,
+        equipment: List<EquipmentPreset>,
+    ): List<ExerciseEntity> =
         arr.orEmpty().mapObjects { o ->
+            val byId = o.nullableString("defaultEquipmentId")
+            val byName = o.nullableString("defaultEquipmentName")
+            val resolved = when {
+                byId != null && equipment.any { it.id == byId } -> byId
+                byId != null && equipment.isEmpty() -> byId
+                !byName.isNullOrBlank() -> equipment.find {
+                    it.name.equals(byName, ignoreCase = true) ||
+                        it.chipLabel().equals(byName, ignoreCase = true)
+                }?.id
+                else -> byId
+            }
             ExerciseEntity(
                 id = o.getString("id"),
                 name = o.getString("name"),
                 muscleGroup = o.nullableString("muscleGroup") ?: MuscleGroup.OTHER.name,
+                defaultEquipmentId = resolved,
             )
         }
 

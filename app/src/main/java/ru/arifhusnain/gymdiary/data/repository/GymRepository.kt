@@ -17,6 +17,8 @@ import ru.arifhusnain.gymdiary.data.local.entity.TemplateEntity
 import ru.arifhusnain.gymdiary.data.local.entity.TemplateExerciseEntity
 import ru.arifhusnain.gymdiary.data.local.entity.WorkoutEntity
 import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
+import ru.arifhusnain.gymdiary.data.model.EquipmentKind
+import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.domain.Dates
@@ -76,6 +78,7 @@ data class ProgressExercise(
     val id: String,
     val name: String,
     val muscleGroup: String? = null,
+    val defaultEquipmentId: String? = null,
 )
 
 data class ProgressSnapshot(
@@ -211,6 +214,7 @@ class GymRepository(private val db: AppDatabase) {
                         id = it.id,
                         name = it.name,
                         muscleGroup = it.muscleGroup ?: MuscleGroup.OTHER.name,
+                        defaultEquipmentId = it.defaultEquipmentId,
                     )
                 }
                 .sortedBy { it.name.lowercase() }
@@ -218,20 +222,43 @@ class GymRepository(private val db: AppDatabase) {
 
     enum class DeleteExerciseResult { OK, NOT_FOUND, IN_USE }
 
-    suspend fun createExercise(name: String, muscleGroup: MuscleGroup): String? {
+    suspend fun createExercise(
+        name: String,
+        muscleGroup: MuscleGroup,
+        defaultEquipmentId: String? = null,
+    ): String? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
         val id = UUID.randomUUID().toString()
-        exerciseDao.upsertPreserveFk(id, trimmed, muscleGroup.name)
+        exerciseDao.upsertPreserveFk(
+            id,
+            trimmed,
+            muscleGroup.name,
+            defaultEquipmentId?.takeIf { it.isNotBlank() },
+        )
         return id
     }
 
-    suspend fun updateExercise(id: String, name: String, muscleGroup: MuscleGroup): Boolean {
+    suspend fun updateExercise(
+        id: String,
+        name: String,
+        muscleGroup: MuscleGroup,
+        defaultEquipmentId: String? = null,
+    ): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return false
         if (exerciseDao.get(id) == null) return false
         val group = muscleGroup.name
-        exerciseDao.upsertPreserveFk(id, trimmed, group)
+        val eq = defaultEquipmentId?.takeIf { it.isNotBlank() }
+        // Full replace so clearing default equipment sticks (COALESCE upsert would keep old).
+        exerciseDao.update(
+            ExerciseEntity(
+                id = id,
+                name = trimmed,
+                muscleGroup = group,
+                defaultEquipmentId = eq,
+            ),
+        )
         templateExercises.syncExerciseMeta(id, trimmed, group)
         workoutExercises.syncExerciseMeta(id, trimmed, group)
         return true
@@ -312,29 +339,69 @@ class GymRepository(private val db: AppDatabase) {
         return copied.isNotEmpty()
     }
 
-    suspend fun addEmptySet(workoutExerciseId: String) {
+    /**
+     * Adds an empty set. Copies equipment from the first set in this workout exercise
+     * when present (remember-within-exercise). Otherwise prefills from the catalog
+     * exercise [ExerciseEntity.defaultEquipmentId] using [equipment].
+     */
+    suspend fun addEmptySet(
+        workoutExerciseId: String,
+        equipment: List<EquipmentPreset> = emptyList(),
+    ) {
         val existing = sets.forWorkoutExercise(workoutExerciseId)
         val first = existing.minByOrNull { it.orderIndex }
-        val superset = workoutExercises.get(workoutExerciseId)?.isSuperset == true
+        val we = workoutExercises.get(workoutExerciseId)
+        val superset = we?.isSuperset == true
+        val defaultPreset = we
+            ?.let { exerciseDao.get(it.exerciseId)?.defaultEquipmentId }
+            ?.let { id -> equipment.find { it.id == id } }
+        val seed = when {
+            first != null -> first
+            defaultPreset != null -> setSeedFromPreset(defaultPreset)
+            else -> null
+        }
         val next = SetEntity(
             id = UUID.randomUUID().toString(),
             workoutExerciseId = workoutExerciseId,
             orderIndex = existing.size,
             weightKg = 0.0,
-            loadKind = first?.loadKind ?: LoadKind.MACHINE,
+            loadKind = seed?.loadKind ?: LoadKind.MACHINE,
             reps = 0,
             extraReps = null,
             addedWeightKg = null,
             note = null,
-            barKg = first?.barKg,
-            equipmentId = first?.equipmentId,
+            barKg = seed?.barKg,
+            equipmentId = seed?.equipmentId,
             bWeightKg = if (superset) 0.0 else null,
-            bLoadKind = if (superset) (first?.bLoadKind ?: LoadKind.MACHINE) else null,
+            bLoadKind = if (superset) (seed?.bLoadKind ?: LoadKind.MACHINE) else null,
             bReps = if (superset) 0 else null,
-            bBarKg = if (superset) first?.bBarKg else null,
-            bEquipmentId = if (superset) first?.bEquipmentId else null,
+            bBarKg = if (superset) seed?.bBarKg else null,
+            bEquipmentId = if (superset) seed?.bEquipmentId else null,
         )
         replaceSets(workoutExerciseId, existing + next)
+    }
+
+    private fun setSeedFromPreset(preset: EquipmentPreset): SetEntity {
+        val (loadKind, barKg) = when (preset.kind) {
+            EquipmentKind.BAR -> LoadKind.BAR to preset.kg
+            EquipmentKind.OTHER -> {
+                val kind = if (preset.pair) LoadKind.PAIR_DUMBBELLS else LoadKind.MACHINE
+                kind to null
+            }
+        }
+        return SetEntity(
+            id = "",
+            workoutExerciseId = "",
+            orderIndex = 0,
+            weightKg = 0.0,
+            loadKind = loadKind,
+            reps = 0,
+            extraReps = null,
+            addedWeightKg = null,
+            note = null,
+            barKg = barKg,
+            equipmentId = preset.id,
+        )
     }
 
     suspend fun updateSet(updated: SetEntity) {
@@ -584,6 +651,7 @@ class GymRepository(private val db: AppDatabase) {
                     id = id,
                     name = name.ifBlank { "Упражнение" },
                     muscleGroup = muscle ?: MuscleGroup.OTHER.name,
+                    defaultEquipmentId = null,
                 )
             } else if (existing.muscleGroup == null && muscle != null) {
                 byId[id] = existing.copy(muscleGroup = muscle)
@@ -623,7 +691,7 @@ class GymRepository(private val db: AppDatabase) {
         )
         workoutExercises.updateMuscleGroupForExercise(row.exerciseId, row.muscleGroup)
         val name = row.nameSnapshot.trim()
-        exerciseDao.upsertPreserveFk(row.exerciseId, name, row.muscleGroup)
+        exerciseDao.upsertPreserveFk(row.exerciseId, name, row.muscleGroup, null)
     }
 
     private fun historyFor(

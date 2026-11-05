@@ -8,32 +8,40 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
+import ru.arifhusnain.gymdiary.data.settings.SettingsStore
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 
 class ExercisesViewModel(
     private val repository: GymRepository,
+    settings: SettingsStore,
 ) : ViewModel() {
     val catalog = repository.observeExerciseCatalog().stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         emptyList(),
     )
+    val equipment = settings.equipment
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val messages = _messages.asSharedFlow()
 
-    fun create(name: String, muscleGroup: MuscleGroup) {
+    fun create(name: String, muscleGroup: MuscleGroup, defaultEquipmentId: String?) {
         viewModelScope.launch {
-            val id = repository.createExercise(name, muscleGroup)
+            val id = repository.createExercise(name, muscleGroup, defaultEquipmentId)
             if (id == null) {
                 _messages.emit("Введите название")
             }
         }
     }
 
-    fun update(id: String, name: String, muscleGroup: MuscleGroup) {
+    fun update(
+        id: String,
+        name: String,
+        muscleGroup: MuscleGroup,
+        defaultEquipmentId: String?,
+    ) {
         viewModelScope.launch {
-            if (!repository.updateExercise(id, name, muscleGroup)) {
+            if (!repository.updateExercise(id, name, muscleGroup, defaultEquipmentId)) {
                 _messages.emit("Не удалось сохранить")
             }
         }

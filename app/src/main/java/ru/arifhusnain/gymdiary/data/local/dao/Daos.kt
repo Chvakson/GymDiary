@@ -25,17 +25,29 @@ interface ExerciseDao {
     /** True upsert without DELETE — safe under workout_exercises RESTRICT FK. */
     @Query(
         """
-        INSERT INTO exercises (id, name, muscleGroup) VALUES (:id, :name, :muscleGroup)
+        INSERT INTO exercises (id, name, muscleGroup, defaultEquipmentId)
+        VALUES (:id, :name, :muscleGroup, :defaultEquipmentId)
         ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
-            muscleGroup = excluded.muscleGroup
+            muscleGroup = excluded.muscleGroup,
+            defaultEquipmentId = COALESCE(
+                excluded.defaultEquipmentId,
+                exercises.defaultEquipmentId
+            )
         """,
     )
-    suspend fun upsertPreserveFk(id: String, name: String, muscleGroup: String?)
+    suspend fun upsertPreserveFk(
+        id: String,
+        name: String,
+        muscleGroup: String?,
+        defaultEquipmentId: String? = null,
+    )
 
     @Transaction
     suspend fun upsertAllPreserveFk(items: List<ExerciseEntity>) {
-        items.forEach { upsertPreserveFk(it.id, it.name, it.muscleGroup) }
+        items.forEach {
+            upsertPreserveFk(it.id, it.name, it.muscleGroup, it.defaultEquipmentId)
+        }
     }
 
     @Query("SELECT * FROM exercises WHERE id = :id")
