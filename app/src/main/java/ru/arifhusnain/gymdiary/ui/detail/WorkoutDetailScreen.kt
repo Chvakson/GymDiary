@@ -1,7 +1,6 @@
 package ru.arifhusnain.gymdiary.ui.detail
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,8 +33,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -86,6 +83,7 @@ import ru.arifhusnain.gymdiary.data.repository.ExerciseCard
 import ru.arifhusnain.gymdiary.data.repository.HistoryLine
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
+import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.bringIntoViewWhenFocused
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 import ru.arifhusnain.gymdiary.ui.hideImeOnTapOutside
@@ -759,82 +757,25 @@ private fun MovementBlock(
                     )
                 },
             )
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                val bars = equipment.filter { it.kind == EquipmentKind.BAR }
-                val others = equipment.filter { it.kind == EquipmentKind.OTHER }
-                if (bars.isNotEmpty()) {
-                    EquipmentMenuSectionHeader(title = "Гриф")
-                    bars.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
-                            onClick = {
-                                // Keep already typed plates/weight when switching bars or from other.
-                                val plates = liveTyped
-                                onWeightKind(item.kg + plates, LoadKind.BAR, item.kg, item.id)
-                                menu = false
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                        )
+            EquipmentCategoryDropdown(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                equipment = equipment,
+                preferredKind = matched?.kind,
+                onPick = { item ->
+                    if (item.kind == EquipmentKind.BAR) {
+                        // Keep already typed plates/weight when switching bars or from other.
+                        val plates = liveTyped
+                        onWeightKind(item.kg + plates, LoadKind.BAR, item.kg, item.id)
+                    } else {
+                        val kind =
+                            if (item.pair) LoadKind.PAIR_DUMBBELLS else LoadKind.MACHINE
+                        onWeightKind(liveTyped, kind, null, item.id)
                     }
-                }
-                if (bars.isNotEmpty() && others.isNotEmpty()) {
-                    EquipmentMenuSectionDivider()
-                }
-                if (others.isNotEmpty()) {
-                    EquipmentMenuSectionHeader(title = "Остальное")
-                    others.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
-                            onClick = {
-                                val kind =
-                                    if (item.pair) LoadKind.PAIR_DUMBBELLS else LoadKind.MACHINE
-                                onWeightKind(liveTyped, kind, null, item.id)
-                                menu = false
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
+                    menu = false
+                },
+            )
         }
-    }
-}
-
-@Composable
-private fun EquipmentMenuSectionHeader(title: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        )
-    }
-}
-
-@Composable
-private fun EquipmentMenuSectionDivider() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .padding(vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Spacer(
-            Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(MaterialTheme.colorScheme.outline),
-        )
     }
 }
 

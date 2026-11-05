@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -47,12 +46,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
+import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.templates.MuscleGroupDropdown
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -370,8 +369,6 @@ private fun DefaultEquipmentPicker(
 ) {
     var menu by remember { mutableStateOf(false) }
     val selected = equipment.find { it.id == selectedId }
-    val bars = remember(equipment) { equipment.filter { it.kind == EquipmentKind.BAR } }
-    val others = remember(equipment) { equipment.filter { it.kind == EquipmentKind.OTHER } }
     Column(modifier) {
         Text(
             "Снаряд по умолчанию",
@@ -391,60 +388,24 @@ private fun DefaultEquipmentPicker(
             },
             modifier = Modifier.padding(top = 4.dp),
         )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text("Не задано") },
-                onClick = {
-                    onSelect(null)
-                    menu = false
-                },
-            )
-            if (bars.isNotEmpty()) {
+        EquipmentCategoryDropdown(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            equipment = equipment,
+            preferredKind = selected?.kind,
+            leadingContent = {
                 DropdownMenuItem(
-                    text = {
-                        Text(
-                            "Гриф",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    text = { Text("Не задано") },
+                    onClick = {
+                        onSelect(null)
+                        menu = false
                     },
-                    onClick = {},
-                    enabled = false,
                 )
-                bars.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
-                        onClick = {
-                            onSelect(item.id)
-                            menu = false
-                        },
-                    )
-                }
-            }
-            if (others.isNotEmpty()) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            "Остальное",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    onClick = {},
-                    enabled = false,
-                )
-                others.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
-                        onClick = {
-                            onSelect(item.id)
-                            menu = false
-                        },
-                    )
-                }
-            }
-        }
+            },
+            onPick = { item ->
+                onSelect(item.id)
+                menu = false
+            },
+        )
     }
 }
