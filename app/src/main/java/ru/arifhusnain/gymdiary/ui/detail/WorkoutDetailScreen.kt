@@ -765,18 +765,7 @@ private fun MovementBlock(
                 val bars = equipment.filter { it.kind == EquipmentKind.BAR }
                 val others = equipment.filter { it.kind == EquipmentKind.OTHER }
                 if (bars.isNotEmpty()) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Гриф",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        onClick = {},
-                        enabled = false,
-                    )
+                    EquipmentMenuSectionHeader(title = "Гриф")
                     bars.forEach { item ->
                         DropdownMenuItem(
                             text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
@@ -790,27 +779,10 @@ private fun MovementBlock(
                     }
                 }
                 if (bars.isNotEmpty() && others.isNotEmpty()) {
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp, horizontal = 12.dp)
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
+                    EquipmentMenuSectionDivider()
                 }
                 if (others.isNotEmpty()) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Остальное",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        onClick = {},
-                        enabled = false,
-                    )
+                    EquipmentMenuSectionHeader(title = "Остальное")
                     others.forEach { item ->
                         DropdownMenuItem(
                             text = { Text(item.chipLabel(), maxLines = 1, softWrap = false) },
@@ -827,6 +799,45 @@ private fun MovementBlock(
         }
     }
 }
+
+@Composable
+private fun EquipmentMenuSectionHeader(title: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun EquipmentMenuSectionDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(MaterialTheme.colorScheme.outline),
+        )
+    }
+}
+
 
 private fun pickStickySetIndex(
     bounds: Map<Int, Pair<Float, Float>>,
