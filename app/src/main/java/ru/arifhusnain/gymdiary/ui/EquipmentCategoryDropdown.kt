@@ -19,7 +19,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
@@ -31,13 +33,13 @@ object EquipmentCategoryMemory {
     var lastKind: EquipmentKind = EquipmentKind.BAR
 }
 
-private val DenseItemHeight = 36.dp
+private val DenseItemHeight = 40.dp
 private val DenseItemPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
 
 /**
  * Equipment dropdown with top filter buttons «Гриф» / «Остальное».
  * Height follows the current filtered list (normal dropdown). Used by set picker
- * and exercise default picker.
+ * and exercise default picker. Pair equipment shows a trailing «×2» that is not ellipsized.
  */
 @Composable
 fun EquipmentCategoryDropdown(
@@ -110,14 +112,7 @@ fun EquipmentCategoryDropdown(
         } else {
             visible.forEach { item ->
                 DropdownMenuItem(
-                    text = {
-                        Text(
-                            item.chipLabel(),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    text = { EquipmentMenuItemLabel(item) },
                     onClick = {
                         EquipmentCategoryMemory.lastKind = item.kind
                         onPick(item)
@@ -126,6 +121,33 @@ fun EquipmentCategoryDropdown(
                     modifier = Modifier.height(DenseItemHeight),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun EquipmentMenuItemLabel(item: EquipmentPreset) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            item.nameLabel(),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (item.pair) {
+            Text(
+                "×2",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

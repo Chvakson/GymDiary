@@ -13,6 +13,12 @@ data class EquipmentPreset(
     val pair: Boolean = false,
 ) {
     fun chipLabel(): String {
+        val base = nameLabel()
+        return if (kind == EquipmentKind.OTHER && pair) "$base ×2" else base
+    }
+
+    /** Name/kg without the ×2 suffix (for layouts that place ×2 separately). */
+    fun nameLabel(): String {
         val n = name.trim()
         if (kind == EquipmentKind.OTHER) return n.ifEmpty { "Снаряд" }
         val kgText = "${kg.toDisplay()} кг"
