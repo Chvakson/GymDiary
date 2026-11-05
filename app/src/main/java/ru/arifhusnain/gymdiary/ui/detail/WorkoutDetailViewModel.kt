@@ -10,7 +10,6 @@ import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
-import ru.arifhusnain.gymdiary.domain.MuscleGroup
 
 class WorkoutDetailViewModel(
     private val repository: GymRepository,
@@ -38,9 +37,9 @@ class WorkoutDetailViewModel(
         _showCompleted.value = show
     }
 
-    fun addExercise(name: String, muscleGroup: MuscleGroup, existingExerciseId: String? = null) {
+    fun addCatalogExercise(exerciseId: String) {
         viewModelScope.launch {
-            repository.addExerciseToWorkout(workoutId, name, muscleGroup, existingExerciseId)
+            repository.addCatalogExerciseToWorkout(workoutId, exerciseId)
         }
     }
 

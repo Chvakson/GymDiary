@@ -50,6 +50,9 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<ExerciseEntity>>
 
+    @Query("DELETE FROM exercises WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query("DELETE FROM exercises")
     suspend fun deleteAll()
 }
@@ -119,6 +122,18 @@ interface TemplateExerciseDao {
 
     @Query("SELECT * FROM template_exercises")
     suspend fun getAll(): List<TemplateExerciseEntity>
+
+    @Query("SELECT COUNT(*) FROM template_exercises WHERE exerciseId = :exerciseId")
+    suspend fun countByExercise(exerciseId: String): Int
+
+    @Query(
+        """
+        UPDATE template_exercises
+        SET nameSnapshot = :name, muscleGroup = :muscleGroup
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun syncExerciseMeta(exerciseId: String, name: String, muscleGroup: String?)
 }
 
 @Dao
@@ -227,6 +242,18 @@ interface WorkoutExerciseDao {
         """,
     )
     suspend fun updateMuscleGroupForExercise(exerciseId: String, muscleGroup: String?)
+
+    @Query("SELECT COUNT(*) FROM workout_exercises WHERE exerciseId = :exerciseId")
+    suspend fun countByExercise(exerciseId: String): Int
+
+    @Query(
+        """
+        UPDATE workout_exercises
+        SET nameSnapshot = :name, muscleGroup = :muscleGroup
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun syncExerciseMeta(exerciseId: String, name: String, muscleGroup: String?)
 
     @Query(
         """

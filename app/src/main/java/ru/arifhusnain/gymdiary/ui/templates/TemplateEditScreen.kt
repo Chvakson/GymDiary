@@ -48,6 +48,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.TemplateExerciseEntity
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
+import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +58,7 @@ fun TemplateEditScreen(
 ) {
     val name by viewModel.name.collectAsStateWithLifecycle()
     val rows by viewModel.drafts.collectAsStateWithLifecycle()
+    val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var addOpen by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<TemplateExerciseEntity?>(null) }
@@ -110,7 +112,7 @@ fun TemplateEditScreen(
             }
             item {
                 Text(
-                    "Суперсет — два движения в одном подходе (A затем B). Группа мышц нужна для статистики. Нажми «Сохранить» вверху.",
+                    "Выбери упражнения из каталога. Суперсет — два движения в одном подходе (A затем B). Нажми «Сохранить» вверху.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -154,46 +156,14 @@ fun TemplateEditScreen(
     }
 
     if (addOpen) {
-        var newName by remember { mutableStateOf("") }
-        var newGroup by remember { mutableStateOf(MuscleGroup.OTHER) }
-        var groupTouched by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { addOpen = false },
-            title = { Text("Новое упражнение") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = {
-                            newName = it
-                            if (!groupTouched && it.isNotBlank()) {
-                                newGroup = MuscleGroups.classify(it)
-                            }
-                        },
-                        label = { Text("Название") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    MuscleGroupDropdown(
-                        selected = newGroup,
-                        onSelect = {
-                            groupTouched = true
-                            newGroup = it
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.addExercise(newName, newGroup)
-                        addOpen = false
-                    },
-                ) { Text("Добавить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { addOpen = false }) { Text("Отмена") }
+        CatalogPickerDialog(
+            catalog = catalog,
+            excludeIds = rows.map { it.exerciseId }.toSet(),
+            title = "Упражнение из каталога",
+            onDismiss = { addOpen = false },
+            onPick = { exercise ->
+                viewModel.addCatalogExercise(exercise)
+                addOpen = false
             },
         )
     }
@@ -286,7 +256,7 @@ private fun TemplateExerciseEditor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MuscleGroupDropdown(
+fun MuscleGroupDropdown(
     selected: MuscleGroup,
     onSelect: (MuscleGroup) -> Unit,
     modifier: Modifier = Modifier,

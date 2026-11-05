@@ -81,6 +81,7 @@ private data class MonthSection(
 fun WorkoutListScreen(
     viewModel: WorkoutListViewModel,
     onOpenWorkout: (String) -> Unit,
+    onOpenExercises: () -> Unit,
     onOpenTemplates: () -> Unit,
     onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -108,6 +109,7 @@ fun WorkoutListScreen(
                 title = { Text("Список тренировок") },
                 actions = {
                     AppOverflowMenu(
+                        onExercises = onOpenExercises,
                         onTemplates = onOpenTemplates,
                         onProgress = onOpenProgress,
                         onSettings = onOpenSettings,

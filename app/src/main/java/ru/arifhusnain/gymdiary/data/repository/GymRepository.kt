@@ -210,51 +210,49 @@ class GymRepository(private val db: AppDatabase) {
                     ProgressExercise(
                         id = it.id,
                         name = it.name,
-                        muscleGroup = it.muscleGroup,
+                        muscleGroup = it.muscleGroup ?: MuscleGroup.OTHER.name,
                     )
                 }
                 .sortedBy { it.name.lowercase() }
         }
 
-    /**
-     * Adds an exercise to an existing workout. Reuses [existingExerciseId] or a catalog
-     * match by name (ignore case); otherwise creates a new exercise. Skips if that
-     * exercise is already on the workout.
-     */
-    suspend fun addExerciseToWorkout(
-        workoutId: String,
-        name: String,
-        muscleGroup: MuscleGroup,
-        existingExerciseId: String? = null,
-    ): String? {
+    enum class DeleteExerciseResult { OK, NOT_FOUND, IN_USE }
+
+    suspend fun createExercise(name: String, muscleGroup: MuscleGroup): String? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
+        val id = UUID.randomUUID().toString()
+        exerciseDao.upsertPreserveFk(id, trimmed, muscleGroup.name)
+        return id
+    }
+
+    suspend fun updateExercise(id: String, name: String, muscleGroup: MuscleGroup): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        if (exerciseDao.get(id) == null) return false
+        val group = muscleGroup.name
+        exerciseDao.upsertPreserveFk(id, trimmed, group)
+        templateExercises.syncExerciseMeta(id, trimmed, group)
+        workoutExercises.syncExerciseMeta(id, trimmed, group)
+        return true
+    }
+
+    suspend fun deleteExercise(id: String): DeleteExerciseResult {
+        if (exerciseDao.get(id) == null) return DeleteExerciseResult.NOT_FOUND
+        val used = templateExercises.countByExercise(id) > 0 ||
+            workoutExercises.countByExercise(id) > 0
+        if (used) return DeleteExerciseResult.IN_USE
+        exerciseDao.deleteById(id)
+        return DeleteExerciseResult.OK
+    }
+
+    /** Adds a catalog exercise to a workout. Skips if already present. */
+    suspend fun addCatalogExerciseToWorkout(workoutId: String, exerciseId: String): String? {
         if (workouts.get(workoutId) == null) return null
+        val exercise = exerciseDao.get(exerciseId) ?: return null
         val onWorkout = workoutExercises.forWorkout(workoutId)
-        val groupName = muscleGroup.name
-        val exerciseId = when {
-            !existingExerciseId.isNullOrBlank() -> {
-                exerciseDao.upsertPreserveFk(existingExerciseId, trimmed, groupName)
-                existingExerciseId
-            }
-            else -> {
-                val match = exerciseDao.getAll()
-                    .find { it.name.equals(trimmed, ignoreCase = true) }
-                if (match != null) {
-                    exerciseDao.upsertPreserveFk(
-                        match.id,
-                        match.name,
-                        match.muscleGroup ?: groupName,
-                    )
-                    match.id
-                } else {
-                    val id = UUID.randomUUID().toString()
-                    exerciseDao.upsertPreserveFk(id, trimmed, groupName)
-                    id
-                }
-            }
-        }
         onWorkout.find { it.exerciseId == exerciseId }?.let { return it.id }
+        val group = exercise.muscleGroup ?: MuscleGroup.OTHER.name
         val weId = UUID.randomUUID().toString()
         val order = (onWorkout.maxOfOrNull { it.orderIndex } ?: -1) + 1
         workoutExercises.insertAll(
@@ -263,14 +261,14 @@ class GymRepository(private val db: AppDatabase) {
                     id = weId,
                     workoutId = workoutId,
                     exerciseId = exerciseId,
-                    nameSnapshot = trimmed,
+                    nameSnapshot = exercise.name,
                     orderIndex = order,
                     isDone = false,
                     notes = null,
                     isSuperset = false,
                     partA = null,
                     partB = null,
-                    muscleGroup = groupName,
+                    muscleGroup = group,
                 ),
             ),
         )
@@ -489,8 +487,7 @@ class GymRepository(private val db: AppDatabase) {
 
     suspend fun exportWorkoutsBackupJson(settings: SettingsBackup): String {
         val allWe = workoutExercises.getAll()
-        val exerciseIds = allWe.map { it.exerciseId }.toSet()
-        val exercises = exerciseDao.getAll().filter { it.id in exerciseIds }
+        val exercises = exerciseDao.getAll()
         val backup = WorkoutsBackup(
             version = WorkoutsBackup.CURRENT_VERSION,
             exportedAtMillis = System.currentTimeMillis(),
@@ -505,8 +502,7 @@ class GymRepository(private val db: AppDatabase) {
 
     suspend fun exportTemplatesBackupJson(): String {
         val allTe = templateExercises.getAll()
-        val exerciseIds = allTe.map { it.exerciseId }.toSet()
-        val exercises = exerciseDao.getAll().filter { it.id in exerciseIds }
+        val exercises = exerciseDao.getAll()
         val backup = TemplatesBackup(
             version = TemplatesBackup.CURRENT_VERSION,
             exportedAtMillis = System.currentTimeMillis(),
@@ -587,7 +583,7 @@ class GymRepository(private val db: AppDatabase) {
                 byId[id] = ExerciseEntity(
                     id = id,
                     name = name.ifBlank { "Упражнение" },
-                    muscleGroup = muscle,
+                    muscleGroup = muscle ?: MuscleGroup.OTHER.name,
                 )
             } else if (existing.muscleGroup == null && muscle != null) {
                 byId[id] = existing.copy(muscleGroup = muscle)

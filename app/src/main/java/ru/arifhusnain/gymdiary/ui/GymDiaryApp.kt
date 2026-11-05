@@ -11,6 +11,8 @@ import androidx.navigation.navArgument
 import ru.arifhusnain.gymdiary.GymDiaryApplication
 import ru.arifhusnain.gymdiary.ui.detail.WorkoutDetailScreen
 import ru.arifhusnain.gymdiary.ui.detail.WorkoutDetailViewModel
+import ru.arifhusnain.gymdiary.ui.exercises.ExercisesScreen
+import ru.arifhusnain.gymdiary.ui.exercises.ExercisesViewModel
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListScreen
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListViewModel
 import ru.arifhusnain.gymdiary.ui.progress.ProgressScreen
@@ -28,6 +30,7 @@ fun GymDiaryApp() {
     val settings = app.container.settings
     val nav = rememberNavController()
     val openTemplates = { nav.navigate("templates") { launchSingleTop = true } }
+    val openExercises = { nav.navigate("exercises") { launchSingleTop = true } }
     val openSettings = { nav.navigate("settings") { launchSingleTop = true } }
     val openProgress = { nav.navigate("progress") { launchSingleTop = true } }
 
@@ -39,6 +42,7 @@ fun GymDiaryApp() {
             WorkoutListScreen(
                 viewModel = vm,
                 onOpenWorkout = { nav.navigate("detail/$it") },
+                onOpenExercises = openExercises,
                 onOpenTemplates = openTemplates,
                 onOpenProgress = openProgress,
                 onOpenSettings = openSettings,
@@ -52,6 +56,19 @@ fun GymDiaryApp() {
             TemplatesScreen(
                 viewModel = vm,
                 onOpenTemplate = { nav.navigate("template/$it") },
+                onExercises = openExercises,
+                onProgress = openProgress,
+                onSettings = openSettings,
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable("exercises") {
+            val vm: ExercisesViewModel = viewModel(
+                factory = AppViewModelFactory(repo),
+            )
+            ExercisesScreen(
+                viewModel = vm,
+                onTemplates = openTemplates,
                 onProgress = openProgress,
                 onSettings = openSettings,
                 onBack = { nav.popBackStack() },
@@ -63,6 +80,7 @@ fun GymDiaryApp() {
             )
             ProgressScreen(
                 viewModel = vm,
+                onExercises = openExercises,
                 onTemplates = openTemplates,
                 onSettings = openSettings,
                 onBack = { nav.popBackStack() },
@@ -74,6 +92,7 @@ fun GymDiaryApp() {
             )
             SettingsScreen(
                 viewModel = vm,
+                onExercises = openExercises,
                 onTemplates = openTemplates,
                 onProgress = openProgress,
                 onBack = { nav.popBackStack() },
@@ -90,6 +109,7 @@ fun GymDiaryApp() {
             WorkoutDetailScreen(
                 viewModel = vm,
                 onBack = { nav.popBackStack() },
+                onOpenExercises = openExercises,
                 onOpenTemplates = openTemplates,
                 onOpenProgress = openProgress,
                 onOpenSettings = openSettings,

@@ -76,6 +76,7 @@ import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    onExercises: () -> Unit,
     onTemplates: () -> Unit,
     onProgress: () -> Unit,
     onBack: () -> Unit,
@@ -121,6 +122,7 @@ fun SettingsScreen(
                             Text("Сохранить")
                         }
                         AppOverflowMenu(
+                            onExercises = onExercises,
                             onTemplates = onTemplates,
                             onProgress = onProgress,
                             onSettings = {},

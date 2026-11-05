@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 
 @Composable
 fun AppOverflowMenu(
+    onExercises: () -> Unit,
     onTemplates: () -> Unit,
     onProgress: () -> Unit,
     onSettings: () -> Unit,
@@ -24,6 +25,13 @@ fun AppOverflowMenu(
         Icon(Icons.Outlined.MoreVert, contentDescription = "Меню")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenuItem(
+            text = { Text("Упражнения") },
+            onClick = {
+                open = false
+                onExercises()
+            },
+        )
         DropdownMenuItem(
             text = { Text("Шаблоны") },
             onClick = {

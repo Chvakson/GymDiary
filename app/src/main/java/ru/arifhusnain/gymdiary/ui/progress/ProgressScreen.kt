@@ -58,6 +58,7 @@ import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 @Composable
 fun ProgressScreen(
     viewModel: ProgressViewModel,
+    onExercises: () -> Unit,
     onTemplates: () -> Unit,
     onSettings: () -> Unit,
     onBack: () -> Unit,
@@ -86,6 +87,7 @@ fun ProgressScreen(
                 },
                 actions = {
                     AppOverflowMenu(
+                        onExercises = onExercises,
                         onTemplates = onTemplates,
                         onProgress = {},
                         onSettings = onSettings,

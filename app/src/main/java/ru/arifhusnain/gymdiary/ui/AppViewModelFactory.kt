@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
 import ru.arifhusnain.gymdiary.ui.detail.WorkoutDetailViewModel
+import ru.arifhusnain.gymdiary.ui.exercises.ExercisesViewModel
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListViewModel
 import ru.arifhusnain.gymdiary.ui.progress.ProgressViewModel
 import ru.arifhusnain.gymdiary.ui.settings.SettingsViewModel
@@ -33,6 +34,8 @@ class AppViewModelFactory(
                 SettingsViewModel(settings ?: error("settings")) as T
             modelClass.isAssignableFrom(ProgressViewModel::class.java) ->
                 ProgressViewModel(repository) as T
+            modelClass.isAssignableFrom(ExercisesViewModel::class.java) ->
+                ExercisesViewModel(repository) as T
             else -> error("Unknown ViewModel ${modelClass.simpleName}")
         }
     }

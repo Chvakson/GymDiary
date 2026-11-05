@@ -46,6 +46,7 @@ import ru.arifhusnain.gymdiary.ui.list.WorkoutListViewModel
 fun TemplatesScreen(
     viewModel: WorkoutListViewModel,
     onOpenTemplate: (String) -> Unit,
+    onExercises: () -> Unit,
     onProgress: () -> Unit,
     onSettings: () -> Unit,
     onBack: () -> Unit,
@@ -64,6 +65,7 @@ fun TemplatesScreen(
                 },
                 actions = {
                     AppOverflowMenu(
+                        onExercises = onExercises,
                         onTemplates = {},
                         onProgress = onProgress,
                         onSettings = onSettings,
