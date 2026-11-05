@@ -1,12 +1,11 @@
 package ru.arifhusnain.gymdiary.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
@@ -20,12 +19,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 
@@ -35,14 +31,13 @@ object EquipmentCategoryMemory {
     var lastKind: EquipmentKind = EquipmentKind.BAR
 }
 
-private val MenuItemRowHeight = 40.dp
+private val DenseItemHeight = 36.dp
+private val DenseItemPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
 
 /**
  * Equipment dropdown with top filter buttons «Гриф» / «Остальное».
- * Shows only the active category’s items. Defaults to [preferredKind], else last used, else Гриф.
- *
- * Item list uses a stable min height (max of both categories) so switching filters does not
- * resize the popup — unused space stays below, top edge stays pinned to the anchor.
+ * Height follows the current filtered list (normal dropdown). Used by set picker
+ * and exercise default picker.
  */
 @Composable
 fun EquipmentCategoryDropdown(
@@ -67,27 +62,16 @@ fun EquipmentCategoryDropdown(
         )
     }
 
-    // Keep menu height stable across category switches so the popup does not re-anchor/jump.
-    val stableRows = maxOf(bars.size, others.size, 1)
-    val listMinHeight = MenuItemRowHeight * stableRows
-
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        offset = DpOffset(0.dp, 0.dp),
-        // Avoid window clipping repositioning the menu above the anchor when height changes.
-        properties = PopupProperties(
-            focusable = true,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-            clippingEnabled = false,
-        ),
+        modifier = Modifier.widthIn(min = 220.dp),
     ) {
         leadingContent()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilterChip(
@@ -110,41 +94,37 @@ fun EquipmentCategoryDropdown(
             )
         }
         val visible = if (category == EquipmentKind.BAR) bars else others
-        Column(
-            modifier = Modifier
-                .widthIn(min = 220.dp)
-                .heightIn(min = listMinHeight),
-            horizontalAlignment = Alignment.Start,
-        ) {
-            if (visible.isEmpty()) {
+        if (visible.isEmpty()) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        "Нет снарядов",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                onClick = {},
+                enabled = false,
+                contentPadding = DenseItemPadding,
+                modifier = Modifier.height(DenseItemHeight),
+            )
+        } else {
+            visible.forEach { item ->
                 DropdownMenuItem(
                     text = {
                         Text(
-                            "Нет снарядов",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            item.chipLabel(),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    onClick = {},
-                    enabled = false,
+                    onClick = {
+                        EquipmentCategoryMemory.lastKind = item.kind
+                        onPick(item)
+                    },
+                    contentPadding = DenseItemPadding,
+                    modifier = Modifier.height(DenseItemHeight),
                 )
-            } else {
-                visible.forEach { item ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                item.chipLabel(),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        onClick = {
-                            EquipmentCategoryMemory.lastKind = item.kind
-                            onPick(item)
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                    )
-                }
             }
         }
     }
