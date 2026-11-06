@@ -656,21 +656,34 @@ class GymRepository(private val db: AppDatabase) {
         combine(
             workouts.observeAll(),
             workoutExercises.observeAll(),
-        ) { allWorkouts, allWe ->
-            val exercises = allWe
+            exerciseDao.observeAll(),
+        ) { allWorkouts, allWe, catalogRows ->
+            val catalog = catalogRows.filterNot { Notation.isCombinedCatalogName(it.name) }
+            val byName = catalog.associateBy { it.name.trim().lowercase() }
+            val activeIds = linkedSetOf<String>()
+            for (we in allWe) {
+                if (we.isSuperset || Notation.isCombinedCatalogName(we.nameSnapshot)) {
+                    // Attribute A/B sides to real catalog exercises by name.
+                    we.partA?.trim()?.lowercase()?.let { byName[it]?.id }?.let(activeIds::add)
+                    we.partB?.trim()?.lowercase()?.let { byName[it]?.id }?.let(activeIds::add)
+                } else {
+                    activeIds.add(we.exerciseId)
+                }
+            }
+            val muscleByExercise = allWe
+                .filter { !it.isSuperset }
                 .groupBy { it.exerciseId }
-                // Combined supersets stay on workout blocks only — not progress catalog.
-                .filterValues { rows -> rows.none { it.isSuperset } }
-                .map { (exerciseId, rows) ->
-                    val named = rows.maxByOrNull { it.orderIndex } ?: rows.first()
-                    val muscle = rows.mapNotNull { it.muscleGroup }.lastOrNull()
+                .mapValues { (_, rows) -> rows.mapNotNull { it.muscleGroup }.lastOrNull() }
+            val exercises = catalog
+                .filter { it.id in activeIds }
+                .map {
                     ProgressExercise(
-                        id = exerciseId,
-                        name = named.nameSnapshot,
-                        muscleGroup = muscle,
+                        id = it.id,
+                        name = it.name,
+                        muscleGroup = muscleByExercise[it.id] ?: it.muscleGroup,
+                        defaultEquipmentId = it.defaultEquipmentId,
                     )
                 }
-                .filterNot { Notation.isCombinedCatalogName(it.name) }
                 .sortedBy { it.name.lowercase() }
             ProgressSnapshot(
                 workoutCount = allWorkouts.size,
@@ -684,31 +697,35 @@ class GymRepository(private val db: AppDatabase) {
             workouts.observeAll(),
             workoutExercises.observeAll(),
             sets.observeAll(),
-        ) { allWorkouts, allWe, allSets ->
+            exerciseDao.observeAll(),
+        ) { allWorkouts, allWe, allSets, catalogRows ->
+            val targetName = catalogRows.find { it.id == exerciseId }?.name?.trim().orEmpty()
+            if (targetName.isEmpty() || Notation.isCombinedCatalogName(targetName)) {
+                return@combine emptyList()
+            }
             val workoutById = allWorkouts.associateBy { it.id }
             val setsByWe = allSets.groupBy { it.workoutExerciseId }
             allWe
-                .filter { it.exerciseId == exerciseId }
                 .mapNotNull { we ->
                     val workout = workoutById[we.workoutId] ?: return@mapNotNull null
                     val lineSets = setsByWe[we.id].orEmpty().sortedBy { it.orderIndex }
                     if (lineSets.isEmpty()) return@mapNotNull null
-                    val best = lineSets.maxWithOrNull(
-                        compareBy<SetEntity> { setWorkingKg(it) }
-                            .thenBy { setReps(it) },
-                    ) ?: return@mapNotNull null
-                    ProgressPoint(
-                        epochDay = workout.epochDay,
-                        dateLabel = Dates.format(workout.epochDay),
-                        weekdayLabel = Dates.weekdayShort(workout.epochDay),
-                        maxKg = setWorkingKg(best),
-                        repsAtMax = setReps(best),
-                        totalReps = lineSets.sumOf { setReps(it) },
-                        volumeKg = lineSets.sumOf { setVolumeKg(it) },
-                        setCount = lineSets.size,
-                        setLines = Notation.formatSetLines(lineSets),
-                    )
+                    val side = when {
+                        !we.isSuperset &&
+                            !Notation.isCombinedCatalogName(we.nameSnapshot) &&
+                            we.exerciseId == exerciseId -> ProgressSide.FULL
+                        we.isSuperset &&
+                            we.partA?.trim()?.equals(targetName, ignoreCase = true) == true ->
+                            ProgressSide.A
+                        we.isSuperset &&
+                            we.partB?.trim()?.equals(targetName, ignoreCase = true) == true ->
+                            ProgressSide.B
+                        else -> return@mapNotNull null
+                    }
+                    progressPointFromSets(workout, lineSets, side)
                 }
+                .groupBy { it.epochDay }
+                .map { (_, dayPoints) -> mergeProgressPoints(dayPoints) }
                 .sortedBy { it.epochDay }
         }
 
@@ -821,11 +838,20 @@ class GymRepository(private val db: AppDatabase) {
         exerciseDao.upsertAllPreserveFk(byId.values.toList())
     }
 
+    private enum class ProgressSide { FULL, A, B }
+
     private fun setWorkingKg(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
         val main = if (added != null) added else set.weightKg
         return maxOf(main, set.bWeightKg ?: 0.0)
     }
+
+    private fun setWorkingKgA(set: SetEntity): Double {
+        val added = set.addedWeightKg?.takeIf { it != 0.0 }
+        return if (added != null) added else set.weightKg
+    }
+
+    private fun setWorkingKgB(set: SetEntity): Double = set.bWeightKg ?: 0.0
 
     private fun setReps(set: SetEntity): Int {
         val a = set.reps + (set.extraReps ?: 0)
@@ -833,12 +859,106 @@ class GymRepository(private val db: AppDatabase) {
         return a + b
     }
 
+    private fun setRepsA(set: SetEntity): Int = set.reps + (set.extraReps ?: 0)
+
+    private fun setRepsB(set: SetEntity): Int = set.bReps ?: 0
+
     private fun setVolumeKg(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
         val mainKg = if (added != null) added else set.weightKg
         val aReps = set.reps + (set.extraReps ?: 0)
         val bReps = set.bReps ?: 0
         return mainKg * aReps + (set.bWeightKg ?: 0.0) * bReps
+    }
+
+    private fun setVolumeKgA(set: SetEntity): Double = setWorkingKgA(set) * setRepsA(set)
+
+    private fun setVolumeKgB(set: SetEntity): Double = setWorkingKgB(set) * setRepsB(set)
+
+    private fun SetEntity.asSideAOnly(): SetEntity = copy(
+        bWeightKg = null,
+        bLoadKind = null,
+        bReps = null,
+        bBarKg = null,
+        bEquipmentId = null,
+    )
+
+    private fun SetEntity.asSideBOnly(): SetEntity = copy(
+        weightKg = bWeightKg ?: 0.0,
+        loadKind = bLoadKind ?: LoadKind.MACHINE,
+        reps = bReps ?: 0,
+        extraReps = null,
+        addedWeightKg = null,
+        barKg = bBarKg,
+        equipmentId = bEquipmentId,
+        bWeightKg = null,
+        bLoadKind = null,
+        bReps = null,
+        bBarKg = null,
+        bEquipmentId = null,
+    )
+
+    private fun progressPointFromSets(
+        workout: WorkoutEntity,
+        lineSets: List<SetEntity>,
+        side: ProgressSide,
+    ): ProgressPoint? {
+        val projected = when (side) {
+            ProgressSide.FULL -> lineSets
+            ProgressSide.A -> lineSets.map { it.asSideAOnly() }
+            ProgressSide.B -> lineSets.map { it.asSideBOnly() }
+        }
+        if (projected.isEmpty()) return null
+        val kgOf: (SetEntity) -> Double = when (side) {
+            ProgressSide.FULL -> ::setWorkingKg
+            ProgressSide.A -> ::setWorkingKgA
+            ProgressSide.B -> ::setWorkingKgB
+        }
+        val repsOf: (SetEntity) -> Int = when (side) {
+            ProgressSide.FULL -> ::setReps
+            ProgressSide.A -> ::setRepsA
+            ProgressSide.B -> ::setRepsB
+        }
+        val volOf: (SetEntity) -> Double = when (side) {
+            ProgressSide.FULL -> ::setVolumeKg
+            ProgressSide.A -> ::setVolumeKgA
+            ProgressSide.B -> ::setVolumeKgB
+        }
+        val best = projected.maxWithOrNull(
+            compareBy<SetEntity> { kgOf(it) }.thenBy { repsOf(it) },
+        ) ?: return null
+        if (kgOf(best) == 0.0 && repsOf(best) == 0 && projected.all { repsOf(it) == 0 }) {
+            return null
+        }
+        return ProgressPoint(
+            epochDay = workout.epochDay,
+            dateLabel = Dates.format(workout.epochDay),
+            weekdayLabel = Dates.weekdayShort(workout.epochDay),
+            maxKg = kgOf(best),
+            repsAtMax = repsOf(best),
+            totalReps = projected.sumOf { repsOf(it) },
+            volumeKg = projected.sumOf { volOf(it) },
+            setCount = projected.size,
+            setLines = Notation.formatSetLines(projected),
+        )
+    }
+
+    private fun mergeProgressPoints(points: List<ProgressPoint>): ProgressPoint {
+        if (points.size == 1) return points.first()
+        val best = points.maxWith(
+            compareBy<ProgressPoint> { it.maxKg }.thenBy { it.repsAtMax },
+        )
+        return ProgressPoint(
+            epochDay = best.epochDay,
+            dateLabel = best.dateLabel,
+            weekdayLabel = best.weekdayLabel,
+            maxKg = best.maxKg,
+            repsAtMax = best.repsAtMax,
+            totalReps = points.sumOf { it.totalReps },
+            volumeKg = points.sumOf { it.volumeKg },
+            setCount = points.sumOf { it.setCount },
+            setLines = points.flatMap { it.setLines },
+        )
     }
 
     private suspend fun persistExerciseFromTemplate(row: TemplateExerciseEntity) {
