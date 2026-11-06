@@ -14,7 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,18 +70,19 @@ fun ExercisesScreen(
     var editor by remember { mutableStateOf<EditorState?>(null) }
     var pendingDelete by remember { mutableStateOf<ProgressExercise?>(null) }
     var filterGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
     }
 
-    val filtered = remember(catalog, filterGroup) {
-        if (filterGroup == null) {
-            catalog
-        } else {
-            catalog.filter {
-                MuscleGroups.resolve(it.muscleGroup, it.name).name == filterGroup
-            }
+    val filtered = remember(catalog, filterGroup, searchQuery) {
+        val q = searchQuery.trim()
+        catalog.filter { item ->
+            val groupOk = filterGroup == null ||
+                MuscleGroups.resolve(item.muscleGroup, item.name).name == filterGroup
+            val searchOk = q.isEmpty() || item.name.contains(q, ignoreCase = true)
+            groupOk && searchOk
         }
     }
 
@@ -114,6 +117,27 @@ fun ExercisesScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp),
+                singleLine = true,
+                label = { Text("Поиск") },
+                placeholder = { Text("Название упражнения") },
+                leadingIcon = {
+                    Icon(Icons.Outlined.Search, contentDescription = null)
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Outlined.Clear, contentDescription = "Очистить")
+                        }
+                    }
+                },
+            )
             MuscleGroupChipBar(
                 selected = filterGroup,
                 onSelect = { filterGroup = it },
@@ -143,7 +167,12 @@ fun ExercisesScreen(
                 }
             } else if (filtered.isEmpty()) {
                 Text(
-                    "Нет упражнений в этой группе",
+                    when {
+                        searchQuery.isNotBlank() && filterGroup != null ->
+                            "Ничего не найдено в этой группе"
+                        searchQuery.isNotBlank() -> "Ничего не найдено"
+                        else -> "Нет упражнений в этой группе"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp),

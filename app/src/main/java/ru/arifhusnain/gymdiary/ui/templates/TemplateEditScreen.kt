@@ -1,9 +1,11 @@
 package ru.arifhusnain.gymdiary.ui.templates
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
@@ -20,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -40,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -100,7 +106,7 @@ fun TemplateEditScreen(
                 .fillMaxSize()
                 .padding(padding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
                 OutlinedTextField(
@@ -148,7 +154,7 @@ fun TemplateEditScreen(
     pendingRemove?.let { row ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
-            title = { Text("Удалить упражнение?") },
+            title = { Text("Удалить?") },
             text = { Text(row.nameSnapshot.ifBlank { "Без названия" }) },
             confirmButton = {
                 TextButton(
@@ -209,66 +215,121 @@ private fun TemplateExerciseEditor(
     var partA by remember(row.id, row.partA) { mutableStateOf(row.partA.orEmpty()) }
     var partB by remember(row.id, row.partB) { mutableStateOf(row.partB.orEmpty()) }
     val selectedGroup = MuscleGroups.resolve(row.muscleGroup, name)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = {
-                    name = it
-                    onChange(row.copy(nameSnapshot = it))
-                },
-                label = {
+    val kindLabel = if (row.isSuperset) "Суперсет" else "Упражнение"
+    val subtitle = if (row.isSuperset) {
+        val a = partA.ifBlank { "A" }
+        val b = partB.ifBlank { "B" }
+        "$a  ·  $b"
+    } else {
+        name.ifBlank { "Без названия" }
+    }
+    val border = if (row.isSuperset) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        tonalElevation = if (row.isSuperset) 2.dp else 1.dp,
+        shadowElevation = 0.dp,
+        border = border,
+        color = if (row.isSuperset) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        },
+    ) {
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        if (row.isSuperset) {
-                            "${index + 1}. суперсет"
+                        "${index + 1}. $kindLabel",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (row.isSuperset) {
+                            MaterialTheme.colorScheme.primary
                         } else {
-                            "${index + 1}. упражнение"
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
-                        softWrap = false,
                     )
-                },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-            )
-            MuscleGroupDropdown(
-                selected = selectedGroup,
-                onSelect = { group ->
-                    onChange(row.copy(muscleGroup = group.name))
-                },
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .width(118.dp),
-            )
-            FilledTonalIconButton(
-                onClick = onRemove,
-                shape = CircleShape,
-                modifier = Modifier.padding(start = 4.dp),
-            ) {
-                Icon(Icons.Outlined.Close, contentDescription = "Удалить упражнение")
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = onRemove,
+                    shape = CircleShape,
+                ) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Удалить")
+                }
             }
-        }
-        if (row.isSuperset) {
-            OutlinedTextField(
-                value = partA,
-                onValueChange = {
-                    partA = it
-                    onChange(row.copy(partA = it.ifBlank { null }, isSuperset = true))
-                },
-                label = { Text("A", maxLines = 1, softWrap = false) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-            OutlinedTextField(
-                value = partB,
-                onValueChange = {
-                    partB = it
-                    onChange(row.copy(partB = it.ifBlank { null }, isSuperset = true))
-                },
-                label = { Text("B", maxLines = 1, softWrap = false) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+            Row(verticalAlignment = Alignment.Top) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        onChange(row.copy(nameSnapshot = it))
+                    },
+                    label = {
+                        Text(
+                            if (row.isSuperset) "Название блока" else "Название",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                )
+                Spacer(Modifier.width(8.dp))
+                MuscleGroupDropdown(
+                    selected = selectedGroup,
+                    onSelect = { group ->
+                        onChange(row.copy(muscleGroup = group.name))
+                    },
+                    modifier = Modifier.width(118.dp),
+                )
+            }
+
+            if (row.isSuperset) {
+                Text(
+                    "Части суперсета",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = partA,
+                    onValueChange = {
+                        partA = it
+                        onChange(row.copy(partA = it.ifBlank { null }, isSuperset = true))
+                    },
+                    label = { Text("A — первое", maxLines = 1, softWrap = false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = partB,
+                    onValueChange = {
+                        partB = it
+                        onChange(row.copy(partB = it.ifBlank { null }, isSuperset = true))
+                    },
+                    label = { Text("B — второе", maxLines = 1, softWrap = false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            }
         }
     }
 }
