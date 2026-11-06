@@ -113,8 +113,11 @@ fun TemplateEditScreen(
     ) { padding ->
         if (reorderMode) {
             var reorderItems by remember { mutableStateOf(rows) }
+            var reorderDragging by remember { mutableStateOf(false) }
             LaunchedEffect(rows.map { it.id }) {
-                reorderItems = rows
+                if (!reorderDragging) {
+                    reorderItems = rows
+                }
             }
             Column(
                 Modifier
@@ -145,6 +148,7 @@ fun TemplateEditScreen(
                 DragReorderColumn(
                     items = reorderItems,
                     keyOf = { it.id },
+                    onDraggingChange = { reorderDragging = it },
                     onMove = { from, to ->
                         val next = reorderItems.toMutableList()
                         val item = next.removeAt(from)

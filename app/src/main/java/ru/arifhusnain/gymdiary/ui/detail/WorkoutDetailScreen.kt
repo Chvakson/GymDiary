@@ -160,8 +160,11 @@ fun WorkoutDetailScreen(
             else allExercises.filter { it.workoutExercise.isDone }
         }
         var reorderItems by remember { mutableStateOf(visibleExercises) }
+        var reorderDragging by remember { mutableStateOf(false) }
         LaunchedEffect(visibleExercises.map { it.workoutExercise.id }, reorderMode) {
-            reorderItems = visibleExercises
+            if (!reorderDragging) {
+                reorderItems = visibleExercises
+            }
         }
         LaunchedEffect(reorderMode) {
             if (reorderMode) {
@@ -211,6 +214,7 @@ fun WorkoutDetailScreen(
                     DragReorderColumn(
                         items = reorderItems,
                         keyOf = { it.workoutExercise.id },
+                        onDraggingChange = { reorderDragging = it },
                         onMove = { from, to ->
                             val next = reorderItems.toMutableList()
                             val item = next.removeAt(from)
