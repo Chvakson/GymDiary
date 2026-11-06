@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +57,7 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
+import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -146,27 +147,16 @@ fun TemplateEditScreen(
                 )
             }
             itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
-                ReorderableItem(reorderableState, key = row.id) { isDragging ->
-                    val handleInteraction = remember { MutableInteractionSource() }
-                    val dragHandleModifier = Modifier.longPressDraggableHandle(
-                        interactionSource = handleInteraction,
-                    )
+                ReorderableItem(
+                    reorderableState,
+                    key = row.id,
+                    animateItemModifier = Modifier,
+                ) { isDragging ->
                     TemplateExerciseEditor(
                         index = index,
                         row = row,
                         elevated = isDragging,
-                        dragHandle = {
-                            IconButton(
-                                onClick = {},
-                                modifier = dragHandleModifier,
-                                interactionSource = handleInteraction,
-                            ) {
-                                Icon(
-                                    Icons.Outlined.DragHandle,
-                                    contentDescription = "Перетащить",
-                                )
-                            }
-                        },
+                        reorderScope = this,
                         onChangeGroup = { group ->
                             viewModel.updateDraft(row.copy(muscleGroup = group.name))
                         },
@@ -292,7 +282,7 @@ private fun TemplateExerciseEditor(
     index: Int,
     row: TemplateExerciseEntity,
     elevated: Boolean = false,
-    dragHandle: (@Composable () -> Unit)? = null,
+    reorderScope: ReorderableCollectionItemScope? = null,
     onChangeGroup: (MuscleGroup) -> Unit,
     onChangeTitle: (String) -> Unit,
     onPickExercise: () -> Unit,
@@ -313,6 +303,7 @@ private fun TemplateExerciseEditor(
     } else {
         BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
+    val handleInteraction = remember { MutableInteractionSource() }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -331,8 +322,18 @@ private fun TemplateExerciseEditor(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (dragHandle != null) {
-                    dragHandle()
+                if (reorderScope != null) {
+                    IconButton(
+                        onClick = {},
+                        modifier = with(reorderScope) {
+                            Modifier.longPressDraggableHandle(
+                                interactionSource = handleInteraction,
+                            )
+                        },
+                        interactionSource = handleInteraction,
+                    ) {
+                        Icon(Icons.Rounded.DragHandle, contentDescription = "Перетащить")
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(

@@ -30,10 +30,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -93,6 +93,7 @@ import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 import ru.arifhusnain.gymdiary.ui.hideImeOnTapOutside
 import ru.arifhusnain.gymdiary.ui.hideImeOnUserScroll
 import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
+import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -119,6 +120,32 @@ fun WorkoutDetailScreen(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val imeActions = rememberHideImeActions()
+    var listCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var stickyOffsetPx by remember { mutableFloatStateOf(0f) }
+    var stickyVisible by remember { mutableStateOf(false) }
+    var stickyHeaderH by remember { mutableFloatStateOf(0f) }
+    var filterBarH by remember { mutableFloatStateOf(0f) }
+    val setBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    var stickySetIndex by remember { mutableIntStateOf(0) }
+    var orderedExercises by remember { mutableStateOf<List<ExerciseCard>>(emptyList()) }
+    var isReordering by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val canReorder = !onlyLogged
+    val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+        if (!canReorder) return@rememberReorderableLazyListState
+        val mut = orderedExercises.toMutableList()
+        if (from.index !in mut.indices || to.index !in mut.indices) return@rememberReorderableLazyListState
+        mut.add(to.index, mut.removeAt(from.index))
+        orderedExercises = mut
+    }
+
+    val exerciseOrderKey = detail?.exercises?.map { it.workoutExercise.id to it.workoutExercise.orderIndex }
+    LaunchedEffect(exerciseOrderKey) {
+        val exercises = detail?.exercises
+        if (!isReordering && exercises != null) {
+            orderedExercises = exercises
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars,
@@ -149,33 +176,8 @@ fun WorkoutDetailScreen(
             }
             return@Scaffold
         }
-        var listCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        var stickyOffsetPx by remember { mutableFloatStateOf(0f) }
-        var stickyVisible by remember { mutableStateOf(false) }
-        var stickyHeaderH by remember { mutableFloatStateOf(0f) }
-        var filterBarH by remember { mutableFloatStateOf(0f) }
-        val setBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
-        var stickySetIndex by remember { mutableIntStateOf(0) }
-        var orderedExercises by remember { mutableStateOf(current.exercises) }
-        var isReordering by remember { mutableStateOf(false) }
-        val exerciseOrderKey = current.exercises.map { it.workoutExercise.id to it.workoutExercise.orderIndex }
-        LaunchedEffect(exerciseOrderKey) {
-            if (!isReordering) {
-                orderedExercises = current.exercises
-            }
-        }
-        val visibleExercises = remember(orderedExercises, onlyLogged) {
+        val visibleExercises =
             if (onlyLogged) orderedExercises.filter { it.workoutExercise.isDone } else orderedExercises
-        }
-        val canReorder = !onlyLogged
-        val listState = rememberLazyListState()
-        val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-            if (!canReorder) return@rememberReorderableLazyListState
-            val mut = orderedExercises.toMutableList()
-            if (from.index !in mut.indices || to.index !in mut.indices) return@rememberReorderableLazyListState
-            mut.add(to.index, mut.removeAt(from.index))
-            orderedExercises = mut
-        }
         LaunchedEffect(onlyLogged, visibleExercises.map { it.workoutExercise.id }) {
             if (expandedId != null && visibleExercises.none { it.workoutExercise.id == expandedId }) {
                 expandedId = null
@@ -212,42 +214,26 @@ fun WorkoutDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(visibleExercises, key = { it.workoutExercise.id }) { card ->
-                    ReorderableItem(reorderableState, key = card.workoutExercise.id) { isDragging ->
+                    ReorderableItem(
+                        reorderableState,
+                        key = card.workoutExercise.id,
+                        animateItemModifier = Modifier,
+                    ) { isDragging ->
                         val isExpanded = expandedId == card.workoutExercise.id
-                        val handleInteraction = remember { MutableInteractionSource() }
-                        val dragHandleModifier = if (canReorder) {
-                            Modifier.longPressDraggableHandle(
-                                onDragStarted = { isReordering = true },
-                                onDragStopped = {
-                                    isReordering = false
-                                    viewModel.reorderExercises(
-                                        orderedExercises.map { it.workoutExercise.id },
-                                    )
-                                },
-                                interactionSource = handleInteraction,
-                            )
-                        } else {
-                            null
-                        }
+                        val reorderScope = this
                         ExerciseBlock(
                             card = card,
                             equipment = equipment,
                             defaultBarKg = defaultBarKg,
                             expanded = isExpanded,
                             elevated = isDragging,
-                            dragHandle = dragHandleModifier?.let { handleMod ->
-                                {
-                                    IconButton(
-                                        onClick = {},
-                                        modifier = handleMod,
-                                        interactionSource = handleInteraction,
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.DragHandle,
-                                            contentDescription = "Перетащить",
-                                        )
-                                    }
-                                }
+                            reorderScope = if (canReorder) reorderScope else null,
+                            onReorderStarted = { isReordering = true },
+                            onReorderStopped = {
+                                isReordering = false
+                                viewModel.reorderExercises(
+                                    orderedExercises.map { it.workoutExercise.id },
+                                )
                             },
                             onToggleExpand = {
                                 expandedId =
@@ -439,7 +425,9 @@ private fun ExerciseBlock(
     defaultBarKg: Double,
     expanded: Boolean,
     elevated: Boolean = false,
-    dragHandle: (@Composable () -> Unit)? = null,
+    reorderScope: ReorderableCollectionItemScope? = null,
+    onReorderStarted: () -> Unit = {},
+    onReorderStopped: () -> Unit = {},
     onToggleExpand: () -> Unit,
     onDone: (Boolean) -> Unit,
     onHistory: () -> Unit,
@@ -476,7 +464,9 @@ private fun ExerciseBlock(
                 showSummary = !expanded,
                 summaryLines = Notation.formatSetLines(card.currentSets),
                 comment = card.workoutExercise.notes,
-                dragHandle = dragHandle,
+                reorderScope = reorderScope,
+                onReorderStarted = onReorderStarted,
+                onReorderStopped = onReorderStopped,
                 onDone = onDone,
                 onToggleExpand = onToggleExpand,
                 onHistory = onHistory,
@@ -534,7 +524,9 @@ private fun ExerciseHeaderRow(
     summaryLines: List<String> = emptyList(),
     comment: String? = null,
     setLabel: String? = null,
-    dragHandle: (@Composable () -> Unit)? = null,
+    reorderScope: ReorderableCollectionItemScope? = null,
+    onReorderStarted: () -> Unit = {},
+    onReorderStopped: () -> Unit = {},
     onDone: (Boolean) -> Unit,
     onToggleExpand: () -> Unit,
     onHistory: () -> Unit,
@@ -543,10 +535,21 @@ private fun ExerciseHeaderRow(
     modifier: Modifier = Modifier,
 ) {
     val trimmedComment = comment?.trim()?.takeIf { it.isNotEmpty() }
+    val handleInteraction = remember { MutableInteractionSource() }
     Row(verticalAlignment = Alignment.Top, modifier = modifier.fillMaxWidth()) {
-        if (dragHandle != null) {
-            Box(Modifier.padding(top = 4.dp)) {
-                dragHandle()
+        if (reorderScope != null) {
+            IconButton(
+                onClick = {},
+                modifier = with(reorderScope) {
+                    Modifier.longPressDraggableHandle(
+                        onDragStarted = onReorderStarted,
+                        onDragStopped = onReorderStopped,
+                        interactionSource = handleInteraction,
+                    )
+                },
+                interactionSource = handleInteraction,
+            ) {
+                Icon(Icons.Rounded.DragHandle, contentDescription = "Перетащить")
             }
         }
         Checkbox(
