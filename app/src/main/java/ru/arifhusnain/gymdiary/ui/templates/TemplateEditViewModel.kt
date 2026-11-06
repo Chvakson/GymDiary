@@ -168,6 +168,15 @@ class TemplateEditViewModel(
             .mapIndexed { index, row -> row.copy(orderIndex = index) }
     }
 
+    fun reorderDrafts(fromIndex: Int, toIndex: Int) {
+        val current = _drafts.value
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val moved = current.toMutableList().apply {
+            add(toIndex, removeAt(fromIndex))
+        }
+        _drafts.value = moved.mapIndexed { index, row -> row.copy(orderIndex = index) }
+    }
+
     fun save() {
         viewModelScope.launch {
             runCatching {

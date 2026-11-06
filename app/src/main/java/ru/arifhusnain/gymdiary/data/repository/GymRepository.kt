@@ -310,7 +310,34 @@ class GymRepository(private val db: AppDatabase) {
     suspend fun removeExerciseFromWorkout(workoutExerciseId: String) {
         val we = workoutExercises.get(workoutExerciseId) ?: return
         workoutExercises.deleteById(workoutExerciseId)
-        workoutExercises.forWorkout(we.workoutId).forEachIndexed { index, row ->
+        workoutExercises.forEachWorkoutOrder(we.workoutId)
+    }
+
+    /** Persists exercise/superset block order for a workout. */
+    suspend fun reorderWorkoutExercises(workoutId: String, orderedIds: List<String>) {
+        if (orderedIds.isEmpty()) return
+        orderedIds.forEachIndexed { index, id ->
+            val we = workoutExercises.get(id) ?: return@forEachIndexed
+            if (we.workoutId == workoutId && we.orderIndex != index) {
+                workoutExercises.update(we.copy(orderIndex = index))
+            }
+        }
+        // Any rows missing from orderedIds keep relative tail order after the moved set.
+        val known = orderedIds.toSet()
+        var next = orderedIds.size
+        workoutExercises.forWorkout(workoutId)
+            .filter { it.id !in known }
+            .sortedBy { it.orderIndex }
+            .forEach { row ->
+                if (row.orderIndex != next) {
+                    workoutExercises.update(row.copy(orderIndex = next))
+                }
+                next++
+            }
+    }
+
+    private suspend fun forEachWorkoutOrder(workoutId: String) {
+        workoutExercises.forWorkout(workoutId).forEachIndexed { index, row ->
             if (row.orderIndex != index) {
                 workoutExercises.update(row.copy(orderIndex = index))
             }
