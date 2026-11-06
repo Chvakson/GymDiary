@@ -77,19 +77,89 @@ class TemplateEditViewModel(
     fun addCatalogSuperset(partA: ProgressExercise, partB: ProgressExercise) {
         if (partA.id == partB.id) return
         val current = _drafts.value
-        val name = "${partA.name.trim()} и ${partB.name.trim()}"
+        val title = autoSupersetTitle(partA.name, partB.name)
         _drafts.value = current + TemplateExerciseEntity(
             id = UUID.randomUUID().toString(),
             templateId = templateId,
             // New catalog id; saveTemplate → persistExerciseFromTemplate upserts it.
             exerciseId = UUID.randomUUID().toString(),
-            nameSnapshot = name,
+            nameSnapshot = title,
             orderIndex = current.size,
             isSuperset = true,
             partA = partA.name.trim(),
             partB = partB.name.trim(),
             muscleGroup = partA.muscleGroup,
         )
+    }
+
+    fun setSingleExercise(rowId: String, exercise: ProgressExercise) {
+        val current = _drafts.value
+        if (current.any { it.id != rowId && it.exerciseId == exercise.id }) return
+        _drafts.value = current.map { row ->
+            if (row.id != rowId || row.isSuperset) {
+                row
+            } else {
+                row.copy(
+                    exerciseId = exercise.id,
+                    nameSnapshot = exercise.name,
+                    muscleGroup = exercise.muscleGroup,
+                    partA = null,
+                    partB = null,
+                )
+            }
+        }
+    }
+
+    fun setSupersetPartA(rowId: String, exercise: ProgressExercise) {
+        _drafts.value = _drafts.value.map { row ->
+            if (row.id != rowId || !row.isSuperset) {
+                row
+            } else {
+                val oldA = row.partA.orEmpty()
+                val oldB = row.partB.orEmpty()
+                val newA = exercise.name.trim()
+                val newAuto = autoSupersetTitle(newA, oldB)
+                val title = if (shouldRefreshAutoTitle(row.nameSnapshot, oldA, oldB)) {
+                    newAuto
+                } else {
+                    row.nameSnapshot
+                }
+                row.copy(
+                    partA = newA,
+                    nameSnapshot = title,
+                    muscleGroup = exercise.muscleGroup ?: row.muscleGroup,
+                )
+            }
+        }
+    }
+
+    fun setSupersetPartB(rowId: String, exercise: ProgressExercise) {
+        _drafts.value = _drafts.value.map { row ->
+            if (row.id != rowId || !row.isSuperset) {
+                row
+            } else {
+                val oldA = row.partA.orEmpty()
+                val oldB = row.partB.orEmpty()
+                val newB = exercise.name.trim()
+                val newAuto = autoSupersetTitle(oldA, newB)
+                val title = if (shouldRefreshAutoTitle(row.nameSnapshot, oldA, oldB)) {
+                    newAuto
+                } else {
+                    row.nameSnapshot
+                }
+                row.copy(
+                    partB = newB,
+                    nameSnapshot = title,
+                )
+            }
+        }
+    }
+
+    fun setSupersetTitle(rowId: String, title: String) {
+        _drafts.value = _drafts.value.map { row ->
+            if (row.id != rowId || !row.isSuperset) row
+            else row.copy(nameSnapshot = title)
+        }
     }
 
     fun removeExercise(id: String) {
@@ -105,6 +175,28 @@ class TemplateEditViewModel(
             }.onSuccess {
                 _saved.emit(Unit)
             }
+        }
+    }
+
+    companion object {
+        fun autoSupersetTitle(partA: String, partB: String): String {
+            val a = partA.trim().ifBlank { "A" }
+            val b = partB.trim().ifBlank { "B" }
+            return "$a · $b"
+        }
+
+        fun shouldRefreshAutoTitle(
+            currentTitle: String,
+            previousPartA: String,
+            previousPartB: String,
+        ): Boolean {
+            val title = currentTitle.trim()
+            if (title.isEmpty()) return true
+            val a = previousPartA.trim()
+            val b = previousPartB.trim()
+            val modern = autoSupersetTitle(a, b)
+            val legacy = "${a.ifBlank { "A" }} и ${b.ifBlank { "B" }}"
+            return title == modern || title == legacy
         }
     }
 }

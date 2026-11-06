@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,7 +55,13 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 
-private enum class AddPickerMode { Single, Superset }
+private sealed class PickerTarget {
+    data object AddSingle : PickerTarget()
+    data object AddSuperset : PickerTarget()
+    data class ChangeSingle(val rowId: String) : PickerTarget()
+    data class ChangePartA(val rowId: String) : PickerTarget()
+    data class ChangePartB(val rowId: String) : PickerTarget()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +73,7 @@ fun TemplateEditScreen(
     val rows by viewModel.drafts.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var addMode by remember { mutableStateOf<AddPickerMode?>(null) }
+    var picker by remember { mutableStateOf<PickerTarget?>(null) }
     var pendingRemove by remember { mutableStateOf<TemplateExerciseEntity?>(null) }
 
     LaunchedEffect(viewModel) {
@@ -128,20 +134,26 @@ fun TemplateEditScreen(
                 TemplateExerciseEditor(
                     index = index,
                     row = row,
-                    onChange = viewModel::updateDraft,
+                    onChangeGroup = { group ->
+                        viewModel.updateDraft(row.copy(muscleGroup = group.name))
+                    },
+                    onChangeTitle = { title -> viewModel.setSupersetTitle(row.id, title) },
+                    onPickExercise = { picker = PickerTarget.ChangeSingle(row.id) },
+                    onPickPartA = { picker = PickerTarget.ChangePartA(row.id) },
+                    onPickPartB = { picker = PickerTarget.ChangePartB(row.id) },
                     onRemove = { pendingRemove = row },
                 )
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { addMode = AddPickerMode.Single },
+                        onClick = { picker = PickerTarget.AddSingle },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Добавить упражнение")
                     }
                     OutlinedButton(
-                        onClick = { addMode = AddPickerMode.Superset },
+                        onClick = { picker = PickerTarget.AddSuperset },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Добавить суперсет")
@@ -170,32 +182,69 @@ fun TemplateEditScreen(
         )
     }
 
-    when (addMode) {
-        AddPickerMode.Single -> {
+    when (val target = picker) {
+        PickerTarget.AddSingle -> {
             CatalogPickerDialog(
                 catalog = catalog,
                 excludeIds = rows.map { it.exerciseId }.toSet(),
                 title = "Упражнение из каталога",
                 requireCount = 1,
-                onDismiss = { addMode = null },
+                onDismiss = { picker = null },
                 onConfirm = { picked ->
                     picked.firstOrNull()?.let(viewModel::addCatalogExercise)
-                    addMode = null
+                    picker = null
                 },
             )
         }
-        AddPickerMode.Superset -> {
+        PickerTarget.AddSuperset -> {
             CatalogPickerDialog(
                 catalog = catalog,
                 excludeIds = rows.map { it.exerciseId }.toSet(),
                 title = "Суперсет из каталога",
                 requireCount = 2,
-                onDismiss = { addMode = null },
+                onDismiss = { picker = null },
                 onConfirm = { picked ->
                     if (picked.size >= 2) {
                         viewModel.addCatalogSuperset(picked[0], picked[1])
                     }
-                    addMode = null
+                    picker = null
+                },
+            )
+        }
+        is PickerTarget.ChangeSingle -> {
+            CatalogPickerDialog(
+                catalog = catalog,
+                excludeIds = rows.filter { it.id != target.rowId }.map { it.exerciseId }.toSet(),
+                title = "Упражнение из каталога",
+                requireCount = 1,
+                onDismiss = { picker = null },
+                onConfirm = { picked ->
+                    picked.firstOrNull()?.let { viewModel.setSingleExercise(target.rowId, it) }
+                    picker = null
+                },
+            )
+        }
+        is PickerTarget.ChangePartA -> {
+            CatalogPickerDialog(
+                catalog = catalog,
+                title = "Часть A",
+                requireCount = 1,
+                onDismiss = { picker = null },
+                onConfirm = { picked ->
+                    picked.firstOrNull()?.let { viewModel.setSupersetPartA(target.rowId, it) }
+                    picker = null
+                },
+            )
+        }
+        is PickerTarget.ChangePartB -> {
+            CatalogPickerDialog(
+                catalog = catalog,
+                title = "Часть B",
+                requireCount = 1,
+                onDismiss = { picker = null },
+                onConfirm = { picked ->
+                    picked.firstOrNull()?.let { viewModel.setSupersetPartB(target.rowId, it) }
+                    picker = null
                 },
             )
         }
@@ -208,20 +257,20 @@ fun TemplateEditScreen(
 private fun TemplateExerciseEditor(
     index: Int,
     row: TemplateExerciseEntity,
-    onChange: (TemplateExerciseEntity) -> Unit,
+    onChangeGroup: (MuscleGroup) -> Unit,
+    onChangeTitle: (String) -> Unit,
+    onPickExercise: () -> Unit,
+    onPickPartA: () -> Unit,
+    onPickPartB: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    var name by remember(row.id, row.nameSnapshot) { mutableStateOf(row.nameSnapshot) }
-    var partA by remember(row.id, row.partA) { mutableStateOf(row.partA.orEmpty()) }
-    var partB by remember(row.id, row.partB) { mutableStateOf(row.partB.orEmpty()) }
-    val selectedGroup = MuscleGroups.resolve(row.muscleGroup, name)
+    var title by remember(row.id, row.nameSnapshot) { mutableStateOf(row.nameSnapshot) }
+    val selectedGroup = MuscleGroups.resolve(row.muscleGroup, row.nameSnapshot)
     val kindLabel = if (row.isSuperset) "Суперсет" else "Упражнение"
     val subtitle = if (row.isSuperset) {
-        val a = partA.ifBlank { "A" }
-        val b = partB.ifBlank { "B" }
-        "$a  ·  $b"
+        TemplateEditViewModel.autoSupersetTitle(row.partA.orEmpty(), row.partB.orEmpty())
     } else {
-        name.ifBlank { "Без названия" }
+        row.nameSnapshot.ifBlank { "Без названия" }
     }
     val border = if (row.isSuperset) {
         BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
@@ -276,60 +325,103 @@ private fun TemplateExerciseEditor(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
-            Row(verticalAlignment = Alignment.Top) {
+            if (row.isSuperset) {
                 OutlinedTextField(
-                    value = name,
+                    value = title,
                     onValueChange = {
-                        name = it
-                        onChange(row.copy(nameSnapshot = it))
+                        title = it
+                        onChangeTitle(it)
                     },
-                    label = {
-                        Text(
-                            if (row.isSuperset) "Название блока" else "Название",
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    },
-                    modifier = Modifier.weight(1f),
+                    label = { Text("Название суперсета", maxLines = 1, softWrap = false) },
+                    modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
-                Spacer(Modifier.width(8.dp))
-                MuscleGroupDropdown(
-                    selected = selectedGroup,
-                    onSelect = { group ->
-                        onChange(row.copy(muscleGroup = group.name))
-                    },
-                    modifier = Modifier.width(118.dp),
-                )
-            }
-
-            if (row.isSuperset) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Группа",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MuscleGroupDropdown(
+                        selected = selectedGroup,
+                        onSelect = onChangeGroup,
+                        modifier = Modifier.width(140.dp),
+                    )
+                }
                 Text(
-                    "Части суперсета",
+                    "Части из каталога",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
-                    value = partA,
-                    onValueChange = {
-                        partA = it
-                        onChange(row.copy(partA = it.ifBlank { null }, isSuperset = true))
-                    },
-                    label = { Text("A — первое", maxLines = 1, softWrap = false) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                CatalogPickButton(
+                    label = "A — первое",
+                    value = row.partA.orEmpty(),
+                    onClick = onPickPartA,
                 )
-                OutlinedTextField(
-                    value = partB,
-                    onValueChange = {
-                        partB = it
-                        onChange(row.copy(partB = it.ifBlank { null }, isSuperset = true))
-                    },
-                    label = { Text("B — второе", maxLines = 1, softWrap = false) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                CatalogPickButton(
+                    label = "B — второе",
+                    value = row.partB.orEmpty(),
+                    onClick = onPickPartB,
                 )
+            } else {
+                CatalogPickButton(
+                    label = "Упражнение из каталога",
+                    value = row.nameSnapshot,
+                    onClick = onPickExercise,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Группа",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MuscleGroupDropdown(
+                        selected = selectedGroup,
+                        onSelect = onChangeGroup,
+                        modifier = Modifier.width(140.dp),
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun CatalogPickButton(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Start,
+            )
+            Text(
+                value.ifBlank { "Выбрать…" },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
