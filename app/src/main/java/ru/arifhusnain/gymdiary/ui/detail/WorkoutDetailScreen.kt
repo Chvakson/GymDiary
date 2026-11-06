@@ -542,8 +542,8 @@ private fun ExerciseHeaderRow(
                 onClick = {},
                 modifier = with(reorderScope) {
                     Modifier.longPressDraggableHandle(
-                        onDragStarted = onReorderStarted,
-                        onDragStopped = onReorderStopped,
+                        onDragStarted = { onReorderStarted() },
+                        onDragStopped = { onReorderStopped() },
                         interactionSource = handleInteraction,
                     )
                 },
