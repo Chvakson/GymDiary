@@ -114,5 +114,18 @@ object Notation {
 
     /** Combined template/workout superset title («A · B») — not a real catalog exercise. */
     fun isCombinedCatalogName(name: String): Boolean =
-        name.contains(" · ")
+        name.contains(" · ") || name.contains(" и ")
+
+    /** Split «A · B» / «A и B» into part names; null if not a combined title. */
+    fun splitCombinedCatalogName(name: String): Pair<String, String>? {
+        fun split(sep: String): Pair<String, String>? {
+            val parts = name.split(sep, limit = 2).map { it.trim() }
+            return if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
+                parts[0] to parts[1]
+            } else {
+                null
+            }
+        }
+        return split(" · ") ?: split(" и ")
+    }
 }

@@ -662,16 +662,17 @@ class GymRepository(private val db: AppDatabase) {
             val byName = catalog.associateBy { it.name.trim().lowercase() }
             val activeIds = linkedSetOf<String>()
             for (we in allWe) {
-                if (we.isSuperset || Notation.isCombinedCatalogName(we.nameSnapshot)) {
+                val parts = resolveProgressParts(we)
+                if (parts != null) {
                     // Attribute A/B sides to real catalog exercises by name.
-                    we.partA?.trim()?.lowercase()?.let { byName[it]?.id }?.let(activeIds::add)
-                    we.partB?.trim()?.lowercase()?.let { byName[it]?.id }?.let(activeIds::add)
+                    parts.first.lowercase().let { byName[it]?.id }?.let(activeIds::add)
+                    parts.second.lowercase().let { byName[it]?.id }?.let(activeIds::add)
                 } else {
                     activeIds.add(we.exerciseId)
                 }
             }
             val muscleByExercise = allWe
-                .filter { !it.isSuperset }
+                .filter { resolveProgressParts(it) == null }
                 .groupBy { it.exerciseId }
                 .mapValues { (_, rows) -> rows.mapNotNull { it.muscleGroup }.lastOrNull() }
             val exercises = catalog
@@ -710,16 +711,13 @@ class GymRepository(private val db: AppDatabase) {
                     val workout = workoutById[we.workoutId] ?: return@mapNotNull null
                     val lineSets = setsByWe[we.id].orEmpty().sortedBy { it.orderIndex }
                     if (lineSets.isEmpty()) return@mapNotNull null
+                    val parts = resolveProgressParts(we)
                     val side = when {
-                        !we.isSuperset &&
-                            !Notation.isCombinedCatalogName(we.nameSnapshot) &&
-                            we.exerciseId == exerciseId -> ProgressSide.FULL
-                        we.isSuperset &&
-                            we.partA?.trim()?.equals(targetName, ignoreCase = true) == true ->
-                            ProgressSide.A
-                        we.isSuperset &&
-                            we.partB?.trim()?.equals(targetName, ignoreCase = true) == true ->
-                            ProgressSide.B
+                        parts == null && we.exerciseId == exerciseId -> ProgressSide.FULL
+                        parts != null &&
+                            parts.first.equals(targetName, ignoreCase = true) -> ProgressSide.A
+                        parts != null &&
+                            parts.second.equals(targetName, ignoreCase = true) -> ProgressSide.B
                         else -> return@mapNotNull null
                     }
                     progressPointFromSets(workout, lineSets, side)
@@ -840,6 +838,20 @@ class GymRepository(private val db: AppDatabase) {
 
     private enum class ProgressSide { FULL, A, B }
 
+    /**
+     * A/B labels for a combined workout block: prefer [WorkoutExerciseEntity.partA]/[WorkoutExerciseEntity.partB],
+     * else split [WorkoutExerciseEntity.nameSnapshot] («A · B»).
+     */
+    private fun resolveProgressParts(we: WorkoutExerciseEntity): Pair<String, String>? {
+        val a = we.partA?.trim().orEmpty()
+        val b = we.partB?.trim().orEmpty()
+        if (we.isSuperset || Notation.isCombinedCatalogName(we.nameSnapshot)) {
+            if (a.isNotEmpty() && b.isNotEmpty()) return a to b
+            Notation.splitCombinedCatalogName(we.nameSnapshot)?.let { return it }
+        }
+        return null
+    }
+
     private fun setWorkingKg(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
         val main = if (added != null) added else set.weightKg
@@ -851,8 +863,6 @@ class GymRepository(private val db: AppDatabase) {
         return if (added != null) added else set.weightKg
     }
 
-    private fun setWorkingKgB(set: SetEntity): Double = set.bWeightKg ?: 0.0
-
     private fun setReps(set: SetEntity): Int {
         val a = set.reps + (set.extraReps ?: 0)
         val b = set.bReps ?: 0
@@ -860,8 +870,6 @@ class GymRepository(private val db: AppDatabase) {
     }
 
     private fun setRepsA(set: SetEntity): Int = set.reps + (set.extraReps ?: 0)
-
-    private fun setRepsB(set: SetEntity): Int = set.bReps ?: 0
 
     private fun setVolumeKg(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
@@ -872,8 +880,6 @@ class GymRepository(private val db: AppDatabase) {
     }
 
     private fun setVolumeKgA(set: SetEntity): Double = setWorkingKgA(set) * setRepsA(set)
-
-    private fun setVolumeKgB(set: SetEntity): Double = setWorkingKgB(set) * setRepsB(set)
 
     private fun SetEntity.asSideAOnly(): SetEntity = copy(
         bWeightKg = null,
@@ -903,27 +909,20 @@ class GymRepository(private val db: AppDatabase) {
         lineSets: List<SetEntity>,
         side: ProgressSide,
     ): ProgressPoint? {
+        // Project B → A fields first; then always read A-side metrics.
+        // (Reading bWeight/bReps after asSideBOnly() always looked empty.)
         val projected = when (side) {
             ProgressSide.FULL -> lineSets
             ProgressSide.A -> lineSets.map { it.asSideAOnly() }
             ProgressSide.B -> lineSets.map { it.asSideBOnly() }
         }
         if (projected.isEmpty()) return null
-        val kgOf: (SetEntity) -> Double = when (side) {
-            ProgressSide.FULL -> ::setWorkingKg
-            ProgressSide.A -> ::setWorkingKgA
-            ProgressSide.B -> ::setWorkingKgB
-        }
-        val repsOf: (SetEntity) -> Int = when (side) {
-            ProgressSide.FULL -> ::setReps
-            ProgressSide.A -> ::setRepsA
-            ProgressSide.B -> ::setRepsB
-        }
-        val volOf: (SetEntity) -> Double = when (side) {
-            ProgressSide.FULL -> ::setVolumeKg
-            ProgressSide.A -> ::setVolumeKgA
-            ProgressSide.B -> ::setVolumeKgB
-        }
+        val kgOf: (SetEntity) -> Double =
+            if (side == ProgressSide.FULL) ::setWorkingKg else ::setWorkingKgA
+        val repsOf: (SetEntity) -> Int =
+            if (side == ProgressSide.FULL) ::setReps else ::setRepsA
+        val volOf: (SetEntity) -> Double =
+            if (side == ProgressSide.FULL) ::setVolumeKg else ::setVolumeKgA
         val best = projected.maxWithOrNull(
             compareBy<SetEntity> { kgOf(it) }.thenBy { repsOf(it) },
         ) ?: return null
