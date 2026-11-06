@@ -1,6 +1,8 @@
 package ru.arifhusnain.gymdiary.ui.templates
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,14 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +66,7 @@ private sealed class PickerTarget {
     data class ChangePartB(val rowId: String) : PickerTarget()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TemplateEditScreen(
     viewModel: TemplateEditViewModel,
@@ -127,23 +127,17 @@ fun TemplateEditScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "Зажми ≡ и перетащи блок.",
+                        "Тяни за ≡ · удали крестиком",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    FilterChip(
-                        selected = true,
-                        onClick = { reorderMode = false },
-                        label = { Text("Готово") },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.DragHandle, contentDescription = null)
-                        },
-                    )
+                    TextButton(onClick = { reorderMode = false }) {
+                        Text("Готово")
+                    }
                 }
                 DragReorderColumn(
                     items = reorderItems,
@@ -177,7 +171,7 @@ fun TemplateEditScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             dragHandle()
@@ -195,6 +189,12 @@ fun TemplateEditScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                            FilledTonalIconButton(
+                                onClick = { pendingRemove = row },
+                                shape = CircleShape,
+                            ) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Удалить")
                             }
                         }
                     }
@@ -218,32 +218,17 @@ fun TemplateEditScreen(
                     )
                 }
                 item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            "Добавь упражнение или суперсет из каталога. Суперсет — два движения в одном подходе (A затем B). Порядок — через «Порядок» (зажми ≡). Не забудь «Сохранить».",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilterChip(
-                            selected = false,
-                            onClick = { reorderMode = true },
-                            enabled = rows.size > 1,
-                            label = { Text("Порядок") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.DragHandle, contentDescription = null)
-                            },
-                        )
-                    }
+                    Text(
+                        "Добавь упражнение или суперсет из каталога. Суперсет — два движения в одном подходе (A затем B). Зажми блок — появятся ≡ и удаление. Не забудь «Сохранить».",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
                     TemplateExerciseEditor(
                         index = index,
                         row = row,
+                        onLongPress = { reorderMode = true },
                         onChangeGroup = { group ->
                             viewModel.updateDraft(row.copy(muscleGroup = group.name))
                         },
@@ -251,7 +236,6 @@ fun TemplateEditScreen(
                         onPickExercise = { picker = PickerTarget.ChangeSingle(row.id) },
                         onPickPartA = { picker = PickerTarget.ChangePartA(row.id) },
                         onPickPartB = { picker = PickerTarget.ChangePartB(row.id) },
-                        onRemove = { pendingRemove = row },
                     )
                 }
                 item {
@@ -363,17 +347,17 @@ fun TemplateEditScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun TemplateExerciseEditor(
     index: Int,
     row: TemplateExerciseEntity,
+    onLongPress: () -> Unit,
     onChangeGroup: (MuscleGroup) -> Unit,
     onChangeTitle: (String) -> Unit,
     onPickExercise: () -> Unit,
     onPickPartA: () -> Unit,
     onPickPartB: () -> Unit,
-    onRemove: () -> Unit,
 ) {
     var title by remember(row.id, row.nameSnapshot) { mutableStateOf(row.nameSnapshot) }
     val selectedGroup = MuscleGroups.resolve(row.muscleGroup, row.nameSnapshot)
@@ -405,33 +389,32 @@ private fun TemplateExerciseEditor(
             Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "${index + 1}. $kindLabel",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (row.isSuperset) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                FilledTonalIconButton(
-                    onClick = onRemove,
-                    shape = CircleShape,
-                ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Удалить")
-                }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = onLongPress,
+                    ),
+            ) {
+                Text(
+                    "${index + 1}. $kindLabel",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (row.isSuperset) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))

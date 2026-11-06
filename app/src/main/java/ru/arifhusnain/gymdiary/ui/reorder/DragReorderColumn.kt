@@ -1,6 +1,6 @@
 package ru.arifhusnain.gymdiary.ui.reorder
 
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,9 +30,8 @@ import androidx.compose.ui.zIndex
 import kotlin.math.abs
 
 /**
- * Vertical list with a modern drag-handle reorder:
- * long-press the ≡ handle, then drag continuously across many positions
- * in a single gesture (end → start without releasing).
+ * Edit-mode list: ≡ handle is press-and-drag (no second long-press).
+ * Enter this mode by long-pressing a block in the normal list.
  *
  * [onMove] must update [items] synchronously (local / VM state).
  */
@@ -57,7 +56,6 @@ fun <T> DragReorderColumn(
     val spacingPx = with(LocalDensity.current) { 12.dp.toPx() }
     val onDraggingChangeState = rememberUpdatedState(onDraggingChange)
     val onMoveState = rememberUpdatedState(onMove)
-    // Latest list for the active pointerInput coroutine (updated mid-gesture too).
     val itemsRef = remember { mutableStateOf(items) }
     if (draggingKey == null) {
         itemsRef.value = items
@@ -90,7 +88,7 @@ fun <T> DragReorderColumn(
                         IconButton(
                             onClick = {},
                             modifier = Modifier.pointerInput(itemKey) {
-                                detectDragGesturesAfterLongPress(
+                                detectDragGestures(
                                     onDragStart = {
                                         draggingKey = itemKey
                                         onDraggingChangeState.value(true)
@@ -109,7 +107,6 @@ fun <T> DragReorderColumn(
                                     onDrag = { change, dragAmount ->
                                         change.consume()
                                         dragOffsetY += dragAmount.y
-                                        // One finger gesture can cross many neighbors.
                                         while (true) {
                                             val current = itemsRef.value
                                             val from = current.indexOfFirst { keyOf(it) == itemKey }

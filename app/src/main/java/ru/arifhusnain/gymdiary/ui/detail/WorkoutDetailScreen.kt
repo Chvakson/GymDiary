@@ -1,7 +1,9 @@
 package ru.arifhusnain.gymdiary.ui.detail
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,13 +33,11 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +93,7 @@ import ru.arifhusnain.gymdiary.ui.hideImeOnUserScroll
 import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
 import ru.arifhusnain.gymdiary.ui.reorder.DragReorderColumn
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun WorkoutDetailScreen(
     viewModel: WorkoutDetailViewModel,
@@ -166,12 +166,11 @@ fun WorkoutDetailScreen(
                 reorderItems = visibleExercises
             }
         }
-        LaunchedEffect(reorderMode) {
-            if (reorderMode) {
-                expandedId = null
-                stickyVisible = false
-                if (onlyLogged) viewModel.setShowCompleted(false)
-            }
+        fun enterBlockEdit() {
+            reorderMode = true
+            expandedId = null
+            stickyVisible = false
+            if (onlyLogged) viewModel.setShowCompleted(false)
         }
         LaunchedEffect(onlyLogged, visibleExercises.map { it.workoutExercise.id }) {
             if (expandedId != null && visibleExercises.none { it.workoutExercise.id == expandedId }) {
@@ -205,12 +204,22 @@ fun WorkoutDetailScreen(
                             top = 16.dp + filterBarDp,
                         ),
                 ) {
-                    Text(
-                        "Зажми ≡ и перетащи блок между упражнениями.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Тяни за ≡ · удали крестиком",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { reorderMode = false }) {
+                            Text("Готово")
+                        }
+                    }
                     DragReorderColumn(
                         items = reorderItems,
                         keyOf = { it.workoutExercise.id },
@@ -231,7 +240,7 @@ fun WorkoutDetailScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 dragHandle()
@@ -243,6 +252,12 @@ fun WorkoutDetailScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
+                                FilledTonalIconButton(
+                                    onClick = { pendingRemove = card },
+                                    shape = CircleShape,
+                                ) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Удалить")
+                                }
                             }
                         }
                     }
@@ -268,6 +283,7 @@ fun WorkoutDetailScreen(
                             equipment = equipment,
                             defaultBarKg = defaultBarKg,
                             expanded = isExpanded,
+                            onLongPress = ::enterBlockEdit,
                             onToggleExpand = {
                                 expandedId =
                                     if (expandedId == card.workoutExercise.id) null
@@ -275,7 +291,6 @@ fun WorkoutDetailScreen(
                             },
                             onDone = { viewModel.setDone(card.workoutExercise.id, it) },
                             onHistory = { historyFor = card },
-                            onRemove = { pendingRemove = card },
                             onAddSet = { viewModel.addSet(card.workoutExercise.id) },
                             onUpdateSet = viewModel::updateSet,
                             onDeleteSet = viewModel::deleteSet,
@@ -355,37 +370,21 @@ fun WorkoutDetailScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Text(
+                        if (reorderMode) "Редактирование блоков" else "Показать выполненные",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                     if (!reorderMode) {
-                        Text(
-                            "Показать выполненные",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
                         Switch(
                             checked = onlyLogged,
                             onCheckedChange = viewModel::setShowCompleted,
                         )
-                    } else {
-                        Text(
-                            "Порядок блоков",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
                     }
-                    FilterChip(
-                        selected = reorderMode,
-                        onClick = { reorderMode = !reorderMode },
-                        label = { Text(if (reorderMode) "Готово" else "Порядок") },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.DragHandle, contentDescription = null)
-                        },
-                    )
                 }
             }
             if (!reorderMode && stickyVisible && expandedCard != null) {
@@ -469,16 +468,17 @@ fun WorkoutDetailScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExerciseBlock(
     card: ExerciseCard,
     equipment: List<EquipmentPreset>,
     defaultBarKg: Double,
     expanded: Boolean,
+    onLongPress: () -> Unit,
     onToggleExpand: () -> Unit,
     onDone: (Boolean) -> Unit,
     onHistory: () -> Unit,
-    onRemove: () -> Unit,
     onAddSet: () -> Unit,
     onUpdateSet: (SetEntity) -> Unit,
     onDeleteSet: (SetEntity) -> Unit,
@@ -512,8 +512,8 @@ private fun ExerciseBlock(
                 comment = card.workoutExercise.notes,
                 onDone = onDone,
                 onToggleExpand = onToggleExpand,
+                onLongPress = onLongPress,
                 onHistory = onHistory,
-                onRemove = if (expanded) onRemove else null,
                 onAddSet = if (expanded) onAddSet else null,
             )
             if (expanded) {
@@ -558,6 +558,7 @@ private fun ExerciseBlock(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExerciseHeaderRow(
     name: String,
@@ -569,6 +570,7 @@ private fun ExerciseHeaderRow(
     setLabel: String? = null,
     onDone: (Boolean) -> Unit,
     onToggleExpand: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
     onHistory: () -> Unit,
     onRemove: (() -> Unit)? = null,
     onAddSet: (() -> Unit)? = null,
@@ -584,7 +586,16 @@ private fun ExerciseHeaderRow(
             Modifier
                 .weight(1f)
                 .padding(top = 10.dp)
-                .clickable(onClick = onToggleExpand),
+                .then(
+                    if (onLongPress != null) {
+                        Modifier.combinedClickable(
+                            onClick = onToggleExpand,
+                            onLongClick = onLongPress,
+                        )
+                    } else {
+                        Modifier.clickable(onClick = onToggleExpand)
+                    },
+                ),
         ) {
             Text(
                 name,
