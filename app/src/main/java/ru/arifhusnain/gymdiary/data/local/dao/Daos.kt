@@ -143,6 +143,15 @@ interface TemplateExerciseDao {
 
     @Query(
         """
+        SELECT * FROM template_exercises
+        WHERE exerciseId = :exerciseId AND isSuperset = 1
+        LIMIT 1
+        """,
+    )
+    suspend fun findSupersetByExerciseId(exerciseId: String): TemplateExerciseEntity?
+
+    @Query(
+        """
         UPDATE template_exercises
         SET nameSnapshot = :name, muscleGroup = :muscleGroup
         WHERE exerciseId = :exerciseId
@@ -221,6 +230,9 @@ interface WorkoutExerciseDao {
     @Query("DELETE FROM workout_exercises")
     suspend fun deleteAll()
 
+    @Query("DELETE FROM workout_exercises WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query(
         "SELECT * FROM workout_exercises WHERE workoutId = :workoutId ORDER BY orderIndex",
     )
@@ -228,6 +240,15 @@ interface WorkoutExerciseDao {
 
     @Query("SELECT * FROM workout_exercises WHERE id = :id")
     suspend fun get(id: String): WorkoutExerciseEntity?
+
+    @Query(
+        """
+        SELECT * FROM workout_exercises
+        WHERE exerciseId = :exerciseId AND isSuperset = 1
+        LIMIT 1
+        """,
+    )
+    suspend fun findSupersetByExerciseId(exerciseId: String): WorkoutExerciseEntity?
 
     @Query(
         "SELECT * FROM workout_exercises WHERE workoutId IN (:workoutIds) ORDER BY orderIndex",

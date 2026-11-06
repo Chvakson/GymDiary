@@ -65,6 +65,12 @@ class WorkoutDetailViewModel(
         viewModelScope.launch { repository.deleteSet(set) }
     }
 
+    fun removeExercise(workoutExerciseId: String) {
+        viewModelScope.launch {
+            repository.removeExerciseFromWorkout(workoutExerciseId)
+        }
+    }
+
     fun finish() {
         viewModelScope.launch { repository.finishWorkout(workoutId) }
     }

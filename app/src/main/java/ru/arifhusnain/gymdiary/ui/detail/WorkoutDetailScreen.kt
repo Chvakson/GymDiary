@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
@@ -108,6 +109,7 @@ fun WorkoutDetailScreen(
     var historyFor by remember { mutableStateOf<ExerciseCard?>(null) }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var addExerciseOpen by remember { mutableStateOf(false) }
+    var pendingRemove by remember { mutableStateOf<ExerciseCard?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -200,6 +202,7 @@ fun WorkoutDetailScreen(
                         },
                         onDone = { viewModel.setDone(card.workoutExercise.id, it) },
                         onHistory = { historyFor = card },
+                        onRemove = { pendingRemove = card },
                         onAddSet = { viewModel.addSet(card.workoutExercise.id) },
                         onUpdateSet = viewModel::updateSet,
                         onDeleteSet = viewModel::deleteSet,
@@ -334,6 +337,32 @@ fun WorkoutDetailScreen(
         )
     }
 
+    pendingRemove?.let { card ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text("Убрать из тренировки?") },
+            text = {
+                Text(
+                    "«${card.workoutExercise.nameSnapshot}» исчезнет только из этой тренировки. " +
+                        "История в других тренировках сохранится.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = card.workoutExercise.id
+                        if (expandedId == id) expandedId = null
+                        viewModel.removeExercise(id)
+                        pendingRemove = null
+                    },
+                ) { Text("Убрать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) { Text("Отмена") }
+            },
+        )
+    }
+
     if (addExerciseOpen) {
         CatalogPickerDialog(
             catalog = catalog,
@@ -357,6 +386,7 @@ private fun ExerciseBlock(
     onToggleExpand: () -> Unit,
     onDone: (Boolean) -> Unit,
     onHistory: () -> Unit,
+    onRemove: () -> Unit,
     onAddSet: () -> Unit,
     onUpdateSet: (SetEntity) -> Unit,
     onDeleteSet: (SetEntity) -> Unit,
@@ -391,6 +421,7 @@ private fun ExerciseBlock(
                 onDone = onDone,
                 onToggleExpand = onToggleExpand,
                 onHistory = onHistory,
+                onRemove = if (expanded) onRemove else null,
                 onAddSet = if (expanded) onAddSet else null,
             )
             if (expanded) {
@@ -447,6 +478,7 @@ private fun ExerciseHeaderRow(
     onDone: (Boolean) -> Unit,
     onToggleExpand: () -> Unit,
     onHistory: () -> Unit,
+    onRemove: (() -> Unit)? = null,
     onAddSet: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -521,6 +553,11 @@ private fun ExerciseHeaderRow(
         }
         IconButton(onClick = onHistory) {
             Icon(Icons.Outlined.History, contentDescription = "Вся история")
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Outlined.Delete, contentDescription = "Убрать из тренировки")
+            }
         }
         if (onAddSet != null) {
             FilledTonalIconButton(onClick = onAddSet, shape = CircleShape) {

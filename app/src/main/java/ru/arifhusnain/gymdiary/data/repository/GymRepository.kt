@@ -280,6 +280,7 @@ class GymRepository(private val db: AppDatabase) {
         val onWorkout = workoutExercises.forWorkout(workoutId)
         onWorkout.find { it.exerciseId == exerciseId }?.let { return it.id }
         val group = exercise.muscleGroup ?: MuscleGroup.OTHER.name
+        val (isSuperset, partA, partB) = resolveSupersetMeta(exerciseId, exercise.name)
         val weId = UUID.randomUUID().toString()
         val order = (onWorkout.maxOfOrNull { it.orderIndex } ?: -1) + 1
         workoutExercises.insertAll(
@@ -292,14 +293,55 @@ class GymRepository(private val db: AppDatabase) {
                     orderIndex = order,
                     isDone = false,
                     notes = null,
-                    isSuperset = false,
-                    partA = null,
-                    partB = null,
+                    isSuperset = isSuperset,
+                    partA = partA,
+                    partB = partB,
                     muscleGroup = group,
                 ),
             ),
         )
         return weId
+    }
+
+    /**
+     * Removes one movement block from this workout only (sets cascade).
+     * Does not delete the catalog exercise or history on other workouts.
+     */
+    suspend fun removeExerciseFromWorkout(workoutExerciseId: String) {
+        val we = workoutExercises.get(workoutExerciseId) ?: return
+        workoutExercises.deleteById(workoutExerciseId)
+        workoutExercises.forWorkout(we.workoutId).forEachIndexed { index, row ->
+            if (row.orderIndex != index) {
+                workoutExercises.update(row.copy(orderIndex = index))
+            }
+        }
+    }
+
+    /**
+     * Prefer template / prior workout-exercise flags; fall back to «A · B» name split
+     * for combined catalog rows created from template supersets.
+     */
+    private suspend fun resolveSupersetMeta(
+        exerciseId: String,
+        name: String,
+    ): Triple<Boolean, String?, String?> {
+        templateExercises.findSupersetByExerciseId(exerciseId)?.let { te ->
+            return Triple(true, te.partA, te.partB)
+        }
+        workoutExercises.findSupersetByExerciseId(exerciseId)?.let { we ->
+            return Triple(true, we.partA, we.partB)
+        }
+        fun splitParts(sep: String): Pair<String, String>? {
+            val parts = name.split(sep, limit = 2).map { it.trim() }
+            return if (parts.size == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()) {
+                parts[0] to parts[1]
+            } else {
+                null
+            }
+        }
+        splitParts(" · ")?.let { (a, b) -> return Triple(true, a, b) }
+        splitParts(" и ")?.let { (a, b) -> return Triple(true, a, b) }
+        return Triple(false, null, null)
     }
 
     suspend fun setDone(workoutExerciseId: String, done: Boolean) {
