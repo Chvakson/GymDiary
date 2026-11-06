@@ -209,6 +209,9 @@ class GymRepository(private val db: AppDatabase) {
     fun observeExerciseCatalog(): Flow<List<ProgressExercise>> =
         exerciseDao.observeAll().map { rows ->
             rows
+                .asSequence()
+                // Supersets live only on template/workout blocks — not in the Exercises catalog.
+                .filterNot { Notation.isCombinedCatalogName(it.name) }
                 .map {
                     ProgressExercise(
                         id = it.id,
@@ -218,6 +221,7 @@ class GymRepository(private val db: AppDatabase) {
                     )
                 }
                 .sortedBy { it.name.lowercase() }
+                .toList()
         }
 
     enum class DeleteExerciseResult { OK, NOT_FOUND, IN_USE }
@@ -229,6 +233,8 @@ class GymRepository(private val db: AppDatabase) {
     ): String? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
+        // Combined «A · B» titles are template/workout supersets, not catalog items.
+        if (Notation.isCombinedCatalogName(trimmed)) return null
         val id = UUID.randomUUID().toString()
         exerciseDao.upsertPreserveFk(
             id,
@@ -247,6 +253,7 @@ class GymRepository(private val db: AppDatabase) {
     ): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return false
+        if (Notation.isCombinedCatalogName(trimmed)) return false
         if (exerciseDao.get(id) == null) return false
         val group = muscleGroup.name
         val eq = defaultEquipmentId?.takeIf { it.isNotBlank() }
@@ -277,6 +284,8 @@ class GymRepository(private val db: AppDatabase) {
     suspend fun addCatalogExerciseToWorkout(workoutId: String, exerciseId: String): String? {
         if (workouts.get(workoutId) == null) return null
         val exercise = exerciseDao.get(exerciseId) ?: return null
+        // Combined «A · B» rows are not pickable catalog exercises.
+        if (Notation.isCombinedCatalogName(exercise.name)) return null
         val onWorkout = workoutExercises.forWorkout(workoutId)
         onWorkout.find { it.exerciseId == exerciseId }?.let { return it.id }
         val group = exercise.muscleGroup ?: MuscleGroup.OTHER.name
@@ -650,6 +659,8 @@ class GymRepository(private val db: AppDatabase) {
         ) { allWorkouts, allWe ->
             val exercises = allWe
                 .groupBy { it.exerciseId }
+                // Combined supersets stay on workout blocks only — not progress catalog.
+                .filterValues { rows -> rows.none { it.isSuperset } }
                 .map { (exerciseId, rows) ->
                     val named = rows.maxByOrNull { it.orderIndex } ?: rows.first()
                     val muscle = rows.mapNotNull { it.muscleGroup }.lastOrNull()
@@ -659,6 +670,7 @@ class GymRepository(private val db: AppDatabase) {
                         muscleGroup = muscle,
                     )
                 }
+                .filterNot { Notation.isCombinedCatalogName(it.name) }
                 .sortedBy { it.name.lowercase() }
             ProgressSnapshot(
                 workoutCount = allWorkouts.size,

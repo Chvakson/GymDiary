@@ -111,4 +111,8 @@ object Notation {
             "Плечи ноги" -> "Плечи, ноги"
             else -> canonical
         }
+
+    /** Combined template/workout superset title («A · B») — not a real catalog exercise. */
+    fun isCombinedCatalogName(name: String): Boolean =
+        name.contains(" · ")
 }

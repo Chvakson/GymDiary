@@ -50,6 +50,7 @@ import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
+import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.MuscleGroupChipBar
@@ -79,6 +80,7 @@ fun ExercisesScreen(
     val filtered = remember(catalog, filterGroup, searchQuery) {
         val q = searchQuery.trim()
         catalog.filter { item ->
+            if (Notation.isCombinedCatalogName(item.name)) return@filter false
             val groupOk = filterGroup == null ||
                 MuscleGroups.resolve(item.muscleGroup, item.name).name == filterGroup
             val searchOk = q.isEmpty() || item.name.contains(q, ignoreCase = true)

@@ -29,10 +29,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
+import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.MuscleGroupChipBar
 
 /**
- * @param requireCount 1 = single pick; 2 = ordered pair for a pair-only superset (A then B).
+ * Picks real catalog exercises only (no combined «A · B» rows).
+ * @param requireCount 1 = single; 2 = ordered pair for a pair-only template/workout superset (A then B).
  */
 @Composable
 fun CatalogPickerDialog(
@@ -52,6 +54,7 @@ fun CatalogPickerDialog(
         val q = query.trim()
         catalog
             .filter { it.id !in excludeIds }
+            .filterNot { Notation.isCombinedCatalogName(it.name) }
             .filter {
                 filterGroup == null ||
                     MuscleGroups.resolve(it.muscleGroup, it.name).name == filterGroup

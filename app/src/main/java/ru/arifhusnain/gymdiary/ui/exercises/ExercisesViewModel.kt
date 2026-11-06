@@ -27,9 +27,14 @@ class ExercisesViewModel(
 
     fun create(name: String, muscleGroup: MuscleGroup, defaultEquipmentId: String?) {
         viewModelScope.launch {
-            val id = repository.createExercise(name, muscleGroup, defaultEquipmentId)
-            if (id == null) {
-                _messages.emit("Введите название")
+            when {
+                name.trim().isEmpty() -> _messages.emit("Введите название")
+                name.contains(" · ") ->
+                    _messages.emit("Суперсет — только в шаблоне (два упражнения)")
+                else -> {
+                    val id = repository.createExercise(name, muscleGroup, defaultEquipmentId)
+                    if (id == null) _messages.emit("Не удалось сохранить")
+                }
             }
         }
     }
@@ -41,8 +46,12 @@ class ExercisesViewModel(
         defaultEquipmentId: String?,
     ) {
         viewModelScope.launch {
-            if (!repository.updateExercise(id, name, muscleGroup, defaultEquipmentId)) {
-                _messages.emit("Не удалось сохранить")
+            when {
+                name.trim().isEmpty() -> _messages.emit("Введите название")
+                name.contains(" · ") ->
+                    _messages.emit("Суперсет — только в шаблоне (два упражнения)")
+                !repository.updateExercise(id, name, muscleGroup, defaultEquipmentId) ->
+                    _messages.emit("Не удалось сохранить")
             }
         }
     }
