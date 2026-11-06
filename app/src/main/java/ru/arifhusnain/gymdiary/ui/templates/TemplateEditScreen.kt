@@ -16,14 +16,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +56,7 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
+import ru.arifhusnain.gymdiary.ui.reorder.DragReorderColumn
 
 private sealed class PickerTarget {
     data object AddSingle : PickerTarget()
@@ -77,6 +78,7 @@ fun TemplateEditScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var picker by remember { mutableStateOf<PickerTarget?>(null) }
     var pendingRemove by remember { mutableStateOf<TemplateExerciseEntity?>(null) }
+    var reorderMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.saved.collect {
@@ -109,60 +111,159 @@ fun TemplateEditScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = viewModel::setName,
-                    label = { Text("Название шаблона", maxLines = 1, softWrap = false) },
+        if (reorderMode) {
+            var reorderItems by remember { mutableStateOf(rows) }
+            LaunchedEffect(rows.map { it.id }) {
+                reorderItems = rows
+            }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-            }
-            item {
-                Text(
-                    "Добавь упражнение или суперсет из каталога. Суперсет — два движения в одном подходе (A затем B). Стрелки меняют порядок. Нажми «Сохранить» вверху.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
-                TemplateExerciseEditor(
-                    index = index,
-                    row = row,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < rows.lastIndex,
-                    onMoveUp = { viewModel.moveDraft(row.id, -1) },
-                    onMoveDown = { viewModel.moveDraft(row.id, 1) },
-                    onChangeGroup = { group ->
-                        viewModel.updateDraft(row.copy(muscleGroup = group.name))
+                ) {
+                    Text(
+                        "Зажми ≡ и перетащи блок.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilterChip(
+                        selected = true,
+                        onClick = { reorderMode = false },
+                        label = { Text("Готово") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.DragHandle, contentDescription = null)
+                        },
+                    )
+                }
+                DragReorderColumn(
+                    items = reorderItems,
+                    keyOf = { it.id },
+                    onMove = { from, to ->
+                        val next = reorderItems.toMutableList()
+                        val item = next.removeAt(from)
+                        next.add(to, item)
+                        reorderItems = next
+                        viewModel.moveDraftTo(from, to)
                     },
-                    onChangeTitle = { title -> viewModel.setSupersetTitle(row.id, title) },
-                    onPickExercise = { picker = PickerTarget.ChangeSingle(row.id) },
-                    onPickPartA = { picker = PickerTarget.ChangePartA(row.id) },
-                    onPickPartB = { picker = PickerTarget.ChangePartB(row.id) },
-                    onRemove = { pendingRemove = row },
-                )
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { picker = PickerTarget.AddSingle },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Добавить упражнение")
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                ) { row, index, isDragging, dragHandle ->
+                    val kindLabel = if (row.isSuperset) "Суперсет" else "Упражнение"
+                    val subtitle = if (row.isSuperset) {
+                        TemplateEditViewModel.autoSupersetTitle(
+                            row.partA.orEmpty(),
+                            row.partB.orEmpty(),
+                        )
+                    } else {
+                        row.nameSnapshot.ifBlank { "Без названия" }
                     }
-                    OutlinedButton(
-                        onClick = { picker = PickerTarget.AddSuperset },
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        tonalElevation = if (isDragging) 4.dp else 1.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            dragHandle()
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${index + 1}. $kindLabel",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    subtitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = viewModel::setName,
+                        label = { Text("Название шаблона", maxLines = 1, softWrap = false) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                }
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Добавить суперсет")
+                        Text(
+                            "Добавь упражнение или суперсет из каталога. Суперсет — два движения в одном подходе (A затем B). Порядок — через «Порядок» (зажми ≡). Не забудь «Сохранить».",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { reorderMode = true },
+                            enabled = rows.size > 1,
+                            label = { Text("Порядок") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.DragHandle, contentDescription = null)
+                            },
+                        )
+                    }
+                }
+                itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                    TemplateExerciseEditor(
+                        index = index,
+                        row = row,
+                        onChangeGroup = { group ->
+                            viewModel.updateDraft(row.copy(muscleGroup = group.name))
+                        },
+                        onChangeTitle = { title -> viewModel.setSupersetTitle(row.id, title) },
+                        onPickExercise = { picker = PickerTarget.ChangeSingle(row.id) },
+                        onPickPartA = { picker = PickerTarget.ChangePartA(row.id) },
+                        onPickPartB = { picker = PickerTarget.ChangePartB(row.id) },
+                        onRemove = { pendingRemove = row },
+                    )
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { picker = PickerTarget.AddSingle },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Добавить упражнение")
+                        }
+                        OutlinedButton(
+                            onClick = { picker = PickerTarget.AddSuperset },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Добавить суперсет")
+                        }
                     }
                 }
             }
@@ -263,10 +364,6 @@ fun TemplateEditScreen(
 private fun TemplateExerciseEditor(
     index: Int,
     row: TemplateExerciseEntity,
-    canMoveUp: Boolean = false,
-    canMoveDown: Boolean = false,
-    onMoveUp: () -> Unit = {},
-    onMoveDown: () -> Unit = {},
     onChangeGroup: (MuscleGroup) -> Unit,
     onChangeTitle: (String) -> Unit,
     onPickExercise: () -> Unit,
@@ -305,14 +402,6 @@ private fun TemplateExerciseEditor(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Выше")
-                    }
-                    IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Ниже")
-                    }
-                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         "${index + 1}. $kindLabel",

@@ -174,6 +174,13 @@ class TemplateEditViewModel(
         val from = current.indexOfFirst { it.id == id }
         val to = from + delta
         if (from < 0 || to !in current.indices) return
+        moveDraftTo(from, to)
+    }
+
+    fun moveDraftTo(from: Int, to: Int) {
+        if (from == to) return
+        val current = _drafts.value.toMutableList()
+        if (from !in current.indices || to !in current.indices) return
         val item = current.removeAt(from)
         current.add(to, item)
         _drafts.value = current.mapIndexed { index, row -> row.copy(orderIndex = index) }

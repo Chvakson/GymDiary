@@ -31,8 +31,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -92,6 +91,7 @@ import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 import ru.arifhusnain.gymdiary.ui.hideImeOnTapOutside
 import ru.arifhusnain.gymdiary.ui.hideImeOnUserScroll
 import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
+import ru.arifhusnain.gymdiary.ui.reorder.DragReorderColumn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,6 +112,7 @@ fun WorkoutDetailScreen(
     var expandedId by remember { mutableStateOf<String?>(null) }
     var addExerciseOpen by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<ExerciseCard?>(null) }
+    var reorderMode by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -154,10 +155,21 @@ fun WorkoutDetailScreen(
         val setBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
         var stickySetIndex by remember { mutableIntStateOf(0) }
         val allExercises = current.exercises
-        val visibleExercises = remember(allExercises, onlyLogged) {
-            if (onlyLogged) allExercises.filter { it.workoutExercise.isDone } else allExercises
+        val visibleExercises = remember(allExercises, onlyLogged, reorderMode) {
+            if (reorderMode || !onlyLogged) allExercises
+            else allExercises.filter { it.workoutExercise.isDone }
         }
-        val canReorder = !onlyLogged
+        var reorderItems by remember { mutableStateOf(visibleExercises) }
+        LaunchedEffect(visibleExercises.map { it.workoutExercise.id }, reorderMode) {
+            reorderItems = visibleExercises
+        }
+        LaunchedEffect(reorderMode) {
+            if (reorderMode) {
+                expandedId = null
+                stickyVisible = false
+                if (onlyLogged) viewModel.setShowCompleted(false)
+            }
+        }
         LaunchedEffect(onlyLogged, visibleExercises.map { it.workoutExercise.id }) {
             if (expandedId != null && visibleExercises.none { it.workoutExercise.id == expandedId }) {
                 expandedId = null
@@ -179,100 +191,150 @@ fun WorkoutDetailScreen(
                 .imePadding()
                 .hideImeOnTapOutside(focusManager, keyboard),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hideImeOnUserScroll()
-                    .onGloballyPositioned { listCoords = it },
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = 16.dp,
-                    top = 16.dp + filterBarDp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                itemsIndexed(visibleExercises, key = { _, card -> card.workoutExercise.id }) { index, card ->
-                    val isExpanded = expandedId == card.workoutExercise.id
-                    ExerciseBlock(
-                        card = card,
-                        equipment = equipment,
-                        defaultBarKg = defaultBarKg,
-                        expanded = isExpanded,
-                        canMoveUp = canReorder && index > 0,
-                        canMoveDown = canReorder && index < visibleExercises.lastIndex,
-                        onMoveUp = { viewModel.moveExercise(card.workoutExercise.id, -1) },
-                        onMoveDown = { viewModel.moveExercise(card.workoutExercise.id, 1) },
-                        onToggleExpand = {
-                            expandedId =
-                                if (expandedId == card.workoutExercise.id) null
-                                else card.workoutExercise.id
+            if (reorderMode) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = 16.dp,
+                            top = 16.dp + filterBarDp,
+                        ),
+                ) {
+                    Text(
+                        "Зажми ≡ и перетащи блок между упражнениями.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                    DragReorderColumn(
+                        items = reorderItems,
+                        keyOf = { it.workoutExercise.id },
+                        onMove = { from, to ->
+                            val next = reorderItems.toMutableList()
+                            val item = next.removeAt(from)
+                            next.add(to, item)
+                            reorderItems = next
+                            viewModel.reorderExercises(next.map { it.workoutExercise.id })
                         },
-                        onDone = { viewModel.setDone(card.workoutExercise.id, it) },
-                        onHistory = { historyFor = card },
-                        onRemove = { pendingRemove = card },
-                        onAddSet = { viewModel.addSet(card.workoutExercise.id) },
-                        onUpdateSet = viewModel::updateSet,
-                        onDeleteSet = viewModel::deleteSet,
-                        onNote = { viewModel.setNote(card.workoutExercise.id, it) },
-                        imeActions = imeActions,
-                        onLeaveViewport = { if (isExpanded) stickyVisible = false },
-                        onSetInViewport = { setIndex, coords ->
-                            val list = listCoords
-                            if (isExpanded && list != null && list.isAttached && coords.isAttached) {
-                                val box = list.localBoundingBoxOf(coords, clipBounds = false)
-                                setBounds[setIndex] = box.top to box.bottom
-                                stickySetIndex =
-                                    pickStickySetIndex(
-                                        setBounds,
-                                        filterBarH + stickyHeaderH + stickyOffsetPx,
-                                    )
-                            }
-                        },
-                        onCardInViewport = { coords ->
-                            val list = listCoords
-                            if (!isExpanded || list == null || !list.isAttached || !coords.isAttached) {
-                                if (isExpanded) stickyVisible = false
-                            } else {
-                                val box = list.localBoundingBoxOf(coords, clipBounds = false)
-                                val headerH = stickyHeaderH
-                                stickyVisible = box.bottom > filterBarH && box.top < filterBarH
-                                stickyOffsetPx =
-                                    if (headerH > 0f) {
-                                        minOf(0f, box.bottom - filterBarH - headerH)
-                                    } else {
-                                        0f
-                                    }
-                                stickySetIndex = pickStickySetIndex(
-                                    setBounds,
-                                    filterBarH + headerH + stickyOffsetPx,
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                    ) { card, index, isDragging, dragHandle ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            tonalElevation = if (isDragging) 4.dp else 1.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                dragHandle()
+                                Text(
+                                    "${index + 1}. ${card.workoutExercise.nameSnapshot}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
-                        },
-                    )
-                }
-                item {
-                    OutlinedButton(
-                        onClick = { addExerciseOpen = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Добавить упражнение")
+                        }
                     }
                 }
-                item {
-                    Spacer(Modifier.height(8.dp))
-                    if (current.workout.status == WorkoutStatus.DRAFT) {
-                        Button(
-                            onClick = viewModel::finish,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Завершить") }
-                    } else {
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hideImeOnUserScroll()
+                        .onGloballyPositioned { listCoords = it },
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = 16.dp,
+                        top = 16.dp + filterBarDp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    itemsIndexed(visibleExercises, key = { _, card -> card.workoutExercise.id }) { _, card ->
+                        val isExpanded = expandedId == card.workoutExercise.id
+                        ExerciseBlock(
+                            card = card,
+                            equipment = equipment,
+                            defaultBarKg = defaultBarKg,
+                            expanded = isExpanded,
+                            onToggleExpand = {
+                                expandedId =
+                                    if (expandedId == card.workoutExercise.id) null
+                                    else card.workoutExercise.id
+                            },
+                            onDone = { viewModel.setDone(card.workoutExercise.id, it) },
+                            onHistory = { historyFor = card },
+                            onRemove = { pendingRemove = card },
+                            onAddSet = { viewModel.addSet(card.workoutExercise.id) },
+                            onUpdateSet = viewModel::updateSet,
+                            onDeleteSet = viewModel::deleteSet,
+                            onNote = { viewModel.setNote(card.workoutExercise.id, it) },
+                            imeActions = imeActions,
+                            onLeaveViewport = { if (isExpanded) stickyVisible = false },
+                            onSetInViewport = { setIndex, coords ->
+                                val list = listCoords
+                                if (isExpanded && list != null && list.isAttached && coords.isAttached) {
+                                    val box = list.localBoundingBoxOf(coords, clipBounds = false)
+                                    setBounds[setIndex] = box.top to box.bottom
+                                    stickySetIndex =
+                                        pickStickySetIndex(
+                                            setBounds,
+                                            filterBarH + stickyHeaderH + stickyOffsetPx,
+                                        )
+                                }
+                            },
+                            onCardInViewport = { coords ->
+                                val list = listCoords
+                                if (!isExpanded || list == null || !list.isAttached || !coords.isAttached) {
+                                    if (isExpanded) stickyVisible = false
+                                } else {
+                                    val box = list.localBoundingBoxOf(coords, clipBounds = false)
+                                    val headerH = stickyHeaderH
+                                    stickyVisible = box.bottom > filterBarH && box.top < filterBarH
+                                    stickyOffsetPx =
+                                        if (headerH > 0f) {
+                                            minOf(0f, box.bottom - filterBarH - headerH)
+                                        } else {
+                                            0f
+                                        }
+                                    stickySetIndex = pickStickySetIndex(
+                                        setBounds,
+                                        filterBarH + headerH + stickyOffsetPx,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    item {
                         OutlinedButton(
-                            onClick = viewModel::reopen,
+                            onClick = { addExerciseOpen = true },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Вернуть в черновик") }
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Добавить упражнение")
+                        }
+                    }
+                    item {
+                        Spacer(Modifier.height(8.dp))
+                        if (current.workout.status == WorkoutStatus.DRAFT) {
+                            Button(
+                                onClick = viewModel::finish,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Завершить") }
+                        } else {
+                            OutlinedButton(
+                                onClick = viewModel::reopen,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Вернуть в черновик") }
+                        }
                     }
                 }
             }
@@ -289,22 +351,40 @@ fun WorkoutDetailScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        "Показать выполненные",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Switch(
-                        checked = onlyLogged,
-                        onCheckedChange = viewModel::setShowCompleted,
+                    if (!reorderMode) {
+                        Text(
+                            "Показать выполненные",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Switch(
+                            checked = onlyLogged,
+                            onCheckedChange = viewModel::setShowCompleted,
+                        )
+                    } else {
+                        Text(
+                            "Порядок блоков",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    FilterChip(
+                        selected = reorderMode,
+                        onClick = { reorderMode = !reorderMode },
+                        label = { Text(if (reorderMode) "Готово" else "Порядок") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.DragHandle, contentDescription = null)
+                        },
                     )
                 }
             }
-            if (stickyVisible && expandedCard != null) {
+            if (!reorderMode && stickyVisible && expandedCard != null) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -391,10 +471,6 @@ private fun ExerciseBlock(
     equipment: List<EquipmentPreset>,
     defaultBarKg: Double,
     expanded: Boolean,
-    canMoveUp: Boolean = false,
-    canMoveDown: Boolean = false,
-    onMoveUp: () -> Unit = {},
-    onMoveDown: () -> Unit = {},
     onToggleExpand: () -> Unit,
     onDone: (Boolean) -> Unit,
     onHistory: () -> Unit,
@@ -430,10 +506,6 @@ private fun ExerciseBlock(
                 showSummary = !expanded,
                 summaryLines = Notation.formatSetLines(card.currentSets),
                 comment = card.workoutExercise.notes,
-                canMoveUp = canMoveUp,
-                canMoveDown = canMoveDown,
-                onMoveUp = onMoveUp,
-                onMoveDown = onMoveDown,
                 onDone = onDone,
                 onToggleExpand = onToggleExpand,
                 onHistory = onHistory,
@@ -491,10 +563,6 @@ private fun ExerciseHeaderRow(
     summaryLines: List<String> = emptyList(),
     comment: String? = null,
     setLabel: String? = null,
-    canMoveUp: Boolean = false,
-    canMoveDown: Boolean = false,
-    onMoveUp: () -> Unit = {},
-    onMoveDown: () -> Unit = {},
     onDone: (Boolean) -> Unit,
     onToggleExpand: () -> Unit,
     onHistory: () -> Unit,
@@ -503,24 +571,7 @@ private fun ExerciseHeaderRow(
     modifier: Modifier = Modifier,
 ) {
     val trimmedComment = comment?.trim()?.takeIf { it.isNotEmpty() }
-    val showReorder = canMoveUp || canMoveDown
     Row(verticalAlignment = Alignment.Top, modifier = modifier.fillMaxWidth()) {
-        if (showReorder) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = canMoveUp,
-                ) {
-                    Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Выше")
-                }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = canMoveDown,
-                ) {
-                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Ниже")
-                }
-            }
-        }
         Checkbox(
             checked = done,
             onCheckedChange = onDone,
