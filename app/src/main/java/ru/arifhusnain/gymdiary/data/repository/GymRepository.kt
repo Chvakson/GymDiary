@@ -310,7 +310,7 @@ class GymRepository(private val db: AppDatabase) {
     suspend fun removeExerciseFromWorkout(workoutExerciseId: String) {
         val we = workoutExercises.get(workoutExerciseId) ?: return
         workoutExercises.deleteById(workoutExerciseId)
-        workoutExercises.forEachWorkoutOrder(we.workoutId)
+        forEachWorkoutOrder(we.workoutId)
     }
 
     /** Persists exercise/superset block order for a workout. */
