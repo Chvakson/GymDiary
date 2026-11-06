@@ -313,6 +313,18 @@ class GymRepository(private val db: AppDatabase) {
         forEachWorkoutOrder(we.workoutId)
     }
 
+    /** Moves one block up (−1) or down (+1) within the workout and persists orderIndex. */
+    suspend fun moveWorkoutExercise(workoutId: String, workoutExerciseId: String, delta: Int) {
+        if (delta == 0) return
+        val list = workoutExercises.forWorkout(workoutId).sortedBy { it.orderIndex }.toMutableList()
+        val from = list.indexOfFirst { it.id == workoutExerciseId }
+        val to = from + delta
+        if (from < 0 || to !in list.indices) return
+        val item = list.removeAt(from)
+        list.add(to, item)
+        reorderWorkoutExercises(workoutId, list.map { it.id })
+    }
+
     /** Persists exercise/superset block order for a workout. */
     suspend fun reorderWorkoutExercises(workoutId: String, orderedIds: List<String>) {
         if (orderedIds.isEmpty()) return

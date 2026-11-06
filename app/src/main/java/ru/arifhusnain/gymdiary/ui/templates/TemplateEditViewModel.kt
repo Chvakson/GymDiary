@@ -168,13 +168,15 @@ class TemplateEditViewModel(
             .mapIndexed { index, row -> row.copy(orderIndex = index) }
     }
 
-    fun reorderDrafts(fromIndex: Int, toIndex: Int) {
-        val current = _drafts.value
-        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
-        val moved = current.toMutableList().apply {
-            add(toIndex, removeAt(fromIndex))
-        }
-        _drafts.value = moved.mapIndexed { index, row -> row.copy(orderIndex = index) }
+    fun moveDraft(id: String, delta: Int) {
+        if (delta == 0) return
+        val current = _drafts.value.toMutableList()
+        val from = current.indexOfFirst { it.id == id }
+        val to = from + delta
+        if (from < 0 || to !in current.indices) return
+        val item = current.removeAt(from)
+        current.add(to, item)
+        _drafts.value = current.mapIndexed { index, row -> row.copy(orderIndex = index) }
     }
 
     fun save() {

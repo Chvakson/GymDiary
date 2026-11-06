@@ -71,9 +71,9 @@ class WorkoutDetailViewModel(
         }
     }
 
-    fun reorderExercises(orderedIds: List<String>) {
+    fun moveExercise(workoutExerciseId: String, delta: Int) {
         viewModelScope.launch {
-            repository.reorderWorkoutExercises(workoutId, orderedIds)
+            repository.moveWorkoutExercise(workoutId, workoutExerciseId, delta)
         }
     }
 

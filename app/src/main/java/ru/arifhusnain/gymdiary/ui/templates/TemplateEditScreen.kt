@@ -1,7 +1,6 @@
 package ru.arifhusnain.gymdiary.ui.templates
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,13 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,12 +56,6 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
-import sh.calvin.reorderable.ReorderableCollectionItemScope
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
-
-/** LazyColumn items before the reorderable exercise rows (name field + hint). */
-private const val TemplateHeaderCount = 2
 
 private sealed class PickerTarget {
     data object AddSingle : PickerTarget()
@@ -116,14 +109,7 @@ fun TemplateEditScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        val listState = rememberLazyListState()
-        val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-            val fromIndex = from.index - TemplateHeaderCount
-            val toIndex = to.index - TemplateHeaderCount
-            viewModel.reorderDrafts(fromIndex, toIndex)
-        }
         LazyColumn(
-            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -141,32 +127,28 @@ fun TemplateEditScreen(
             }
             item {
                 Text(
-                    "Добавь упражнение или суперсет из каталога. Суперсет — два движения в одном подходе (A затем B). Удерживай ≡ чтобы менять порядок. Нажми «Сохранить» вверху.",
+                    "Добавь упражнение или суперсет из каталога. Суперсет — два движения в одном подходе (A затем B). Стрелки меняют порядок. Нажми «Сохранить» вверху.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
-                ReorderableItem(
-                    reorderableState,
-                    key = row.id,
-                    animateItemModifier = Modifier,
-                ) { isDragging ->
-                    TemplateExerciseEditor(
-                        index = index,
-                        row = row,
-                        elevated = isDragging,
-                        reorderScope = this,
-                        onChangeGroup = { group ->
-                            viewModel.updateDraft(row.copy(muscleGroup = group.name))
-                        },
-                        onChangeTitle = { title -> viewModel.setSupersetTitle(row.id, title) },
-                        onPickExercise = { picker = PickerTarget.ChangeSingle(row.id) },
-                        onPickPartA = { picker = PickerTarget.ChangePartA(row.id) },
-                        onPickPartB = { picker = PickerTarget.ChangePartB(row.id) },
-                        onRemove = { pendingRemove = row },
-                    )
-                }
+                TemplateExerciseEditor(
+                    index = index,
+                    row = row,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < rows.lastIndex,
+                    onMoveUp = { viewModel.moveDraft(row.id, -1) },
+                    onMoveDown = { viewModel.moveDraft(row.id, 1) },
+                    onChangeGroup = { group ->
+                        viewModel.updateDraft(row.copy(muscleGroup = group.name))
+                    },
+                    onChangeTitle = { title -> viewModel.setSupersetTitle(row.id, title) },
+                    onPickExercise = { picker = PickerTarget.ChangeSingle(row.id) },
+                    onPickPartA = { picker = PickerTarget.ChangePartA(row.id) },
+                    onPickPartB = { picker = PickerTarget.ChangePartB(row.id) },
+                    onRemove = { pendingRemove = row },
+                )
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,8 +263,10 @@ fun TemplateEditScreen(
 private fun TemplateExerciseEditor(
     index: Int,
     row: TemplateExerciseEntity,
-    elevated: Boolean = false,
-    reorderScope: ReorderableCollectionItemScope? = null,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {},
     onChangeGroup: (MuscleGroup) -> Unit,
     onChangeTitle: (String) -> Unit,
     onPickExercise: () -> Unit,
@@ -303,13 +287,12 @@ private fun TemplateExerciseEditor(
     } else {
         BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
-    val handleInteraction = remember { MutableInteractionSource() }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        tonalElevation = if (elevated) 6.dp else if (row.isSuperset) 2.dp else 1.dp,
-        shadowElevation = if (elevated) 8.dp else 0.dp,
+        tonalElevation = if (row.isSuperset) 2.dp else 1.dp,
+        shadowElevation = 0.dp,
         border = border,
         color = if (row.isSuperset) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
@@ -322,17 +305,12 @@ private fun TemplateExerciseEditor(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (reorderScope != null) {
-                    IconButton(
-                        onClick = {},
-                        modifier = with(reorderScope) {
-                            Modifier.longPressDraggableHandle(
-                                interactionSource = handleInteraction,
-                            )
-                        },
-                        interactionSource = handleInteraction,
-                    ) {
-                        Icon(Icons.Rounded.DragHandle, contentDescription = "Перетащить")
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Выше")
+                    }
+                    IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Ниже")
                     }
                 }
                 Column(Modifier.weight(1f)) {
