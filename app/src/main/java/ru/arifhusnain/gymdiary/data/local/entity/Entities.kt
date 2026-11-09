@@ -84,6 +84,14 @@ data class WorkoutEntity(
     val warmupElapsedMs: Long = 0L,
     /** Accumulated cool-down timer (paused or last stop), milliseconds. */
     val cooldownElapsedMs: Long = 0L,
+    /** Wall-clock millis of the first warm-up Play press (null = never started). */
+    val warmupFirstPlayAtMillis: Long? = null,
+    /** Wall-clock millis of the last warm-up Stop press. */
+    val warmupLastStopAtMillis: Long? = null,
+    /** Wall-clock millis of the first cool-down Play press (null = never started). */
+    val cooldownFirstPlayAtMillis: Long? = null,
+    /** Wall-clock millis of the last cool-down Stop press. */
+    val cooldownLastStopAtMillis: Long? = null,
 )
 
 @Entity(

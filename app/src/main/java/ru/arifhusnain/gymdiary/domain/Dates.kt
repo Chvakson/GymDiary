@@ -1,15 +1,22 @@
 package ru.arifhusnain.gymdiary.domain
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 object Dates {
     private val ui: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yy")
     private val file: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yy")
+    private val clock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 
     fun format(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(ui)
+
+    /** Local wall-clock time for a millis instant, e.g. "18:42:05". */
+    fun formatClock(millis: Long): String =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalTime().format(clock)
 
     fun fileStamp(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(file)
 

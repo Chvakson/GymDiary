@@ -30,8 +30,8 @@ data class WorkoutsBackup(
 ) {
     companion object {
         const val FORMAT = "gymdiary-workouts"
-        /** v1 = baseline; v2 = muscleGroup; v3 = warmup/cooldown notes + elapsed timers. */
-        const val CURRENT_VERSION = 3
+        /** v1 baseline; v2 muscleGroup; v3 warmup/cooldown; v4 first play / last stop stamps. */
+        const val CURRENT_VERSION = 4
     }
 }
 
@@ -202,7 +202,11 @@ object GymBackupJson {
                         .put("warmupNote", w.warmupNote)
                         .put("cooldownNote", w.cooldownNote)
                         .put("warmupElapsedMs", w.warmupElapsedMs)
-                        .put("cooldownElapsedMs", w.cooldownElapsedMs),
+                        .put("cooldownElapsedMs", w.cooldownElapsedMs)
+                        .put("warmupFirstPlayAtMillis", w.warmupFirstPlayAtMillis)
+                        .put("warmupLastStopAtMillis", w.warmupLastStopAtMillis)
+                        .put("cooldownFirstPlayAtMillis", w.cooldownFirstPlayAtMillis)
+                        .put("cooldownLastStopAtMillis", w.cooldownLastStopAtMillis),
                 )
             }
         }
@@ -337,6 +341,10 @@ object GymBackupJson {
                 cooldownNote = o.nullableString("cooldownNote"),
                 warmupElapsedMs = o.optLong("warmupElapsedMs", 0L),
                 cooldownElapsedMs = o.optLong("cooldownElapsedMs", 0L),
+                warmupFirstPlayAtMillis = o.nullableLong("warmupFirstPlayAtMillis"),
+                warmupLastStopAtMillis = o.nullableLong("warmupLastStopAtMillis"),
+                cooldownFirstPlayAtMillis = o.nullableLong("cooldownFirstPlayAtMillis"),
+                cooldownLastStopAtMillis = o.nullableLong("cooldownLastStopAtMillis"),
             )
         }
 

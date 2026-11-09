@@ -188,6 +188,10 @@ class GymRepository(private val db: AppDatabase) {
                 cooldownNote = null,
                 warmupElapsedMs = 0L,
                 cooldownElapsedMs = 0L,
+                warmupFirstPlayAtMillis = null,
+                warmupLastStopAtMillis = null,
+                cooldownFirstPlayAtMillis = null,
+                cooldownLastStopAtMillis = null,
             ),
         )
         workoutExercises.insertAll(
@@ -611,6 +615,40 @@ class GymRepository(private val db: AppDatabase) {
     suspend fun setCooldownElapsedMs(workoutId: String, elapsedMs: Long) {
         val workout = workouts.get(workoutId) ?: return
         workouts.update(workout.copy(cooldownElapsedMs = elapsedMs.coerceAtLeast(0L)))
+    }
+
+    /** Records first Play stamp if missing. */
+    suspend fun markWarmupPlay(workoutId: String) {
+        val workout = workouts.get(workoutId) ?: return
+        if (workout.warmupFirstPlayAtMillis != null) return
+        workouts.update(workout.copy(warmupFirstPlayAtMillis = System.currentTimeMillis()))
+    }
+
+    /** Persists elapsed and last Stop stamp. */
+    suspend fun markWarmupStop(workoutId: String, elapsedMs: Long) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(
+            workout.copy(
+                warmupElapsedMs = elapsedMs.coerceAtLeast(0L),
+                warmupLastStopAtMillis = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun markCooldownPlay(workoutId: String) {
+        val workout = workouts.get(workoutId) ?: return
+        if (workout.cooldownFirstPlayAtMillis != null) return
+        workouts.update(workout.copy(cooldownFirstPlayAtMillis = System.currentTimeMillis()))
+    }
+
+    suspend fun markCooldownStop(workoutId: String, elapsedMs: Long) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(
+            workout.copy(
+                cooldownElapsedMs = elapsedMs.coerceAtLeast(0L),
+                cooldownLastStopAtMillis = System.currentTimeMillis(),
+            ),
+        )
     }
 
     suspend fun deleteWorkout(workoutId: String) {

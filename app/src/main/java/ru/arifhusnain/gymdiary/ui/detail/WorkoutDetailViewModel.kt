@@ -106,4 +106,20 @@ class WorkoutDetailViewModel(
     fun setCooldownElapsedMs(elapsedMs: Long) {
         viewModelScope.launch { repository.setCooldownElapsedMs(workoutId, elapsedMs) }
     }
+
+    fun onWarmupPlay() {
+        viewModelScope.launch { repository.markWarmupPlay(workoutId) }
+    }
+
+    fun onWarmupStop(elapsedMs: Long) {
+        viewModelScope.launch { repository.markWarmupStop(workoutId, elapsedMs) }
+    }
+
+    fun onCooldownPlay() {
+        viewModelScope.launch { repository.markCooldownPlay(workoutId) }
+    }
+
+    fun onCooldownStop(elapsedMs: Long) {
+        viewModelScope.launch { repository.markCooldownStop(workoutId, elapsedMs) }
+    }
 }

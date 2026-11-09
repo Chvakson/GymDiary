@@ -29,7 +29,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
         WorkoutExerciseEntity::class,
         SetEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -60,6 +60,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_9,
                 )
                 .build()
     }
@@ -154,5 +155,14 @@ private val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE workouts ADD COLUMN cooldownNote TEXT")
         db.execSQL("ALTER TABLE workouts ADD COLUMN warmupElapsedMs INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE workouts ADD COLUMN cooldownElapsedMs INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+private val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE workouts ADD COLUMN warmupFirstPlayAtMillis INTEGER")
+        db.execSQL("ALTER TABLE workouts ADD COLUMN warmupLastStopAtMillis INTEGER")
+        db.execSQL("ALTER TABLE workouts ADD COLUMN cooldownFirstPlayAtMillis INTEGER")
+        db.execSQL("ALTER TABLE workouts ADD COLUMN cooldownLastStopAtMillis INTEGER")
     }
 }
