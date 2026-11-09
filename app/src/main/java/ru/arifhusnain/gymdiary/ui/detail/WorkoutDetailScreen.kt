@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -58,9 +60,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +81,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
@@ -93,6 +98,7 @@ import ru.arifhusnain.gymdiary.ui.hideImeOnTapOutside
 import ru.arifhusnain.gymdiary.ui.hideImeOnUserScroll
 import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
 import ru.arifhusnain.gymdiary.ui.reorder.DragReorderColumn
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -114,6 +120,9 @@ fun WorkoutDetailScreen(
     var addExerciseOpen by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<ExerciseCard?>(null) }
     var reorderMode by remember { mutableStateOf(false) }
+    var warmupExpanded by rememberSaveable { mutableStateOf(false) }
+    var exercisesExpanded by rememberSaveable { mutableStateOf(true) }
+    var cooldownExpanded by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -277,72 +286,112 @@ fun WorkoutDetailScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    itemsIndexed(visibleExercises, key = { _, card -> card.workoutExercise.id }) { _, card ->
-                        val isExpanded = expandedId == card.workoutExercise.id
-                        ExerciseBlock(
-                            card = card,
-                            equipment = equipment,
-                            defaultBarKg = defaultBarKg,
-                            expanded = isExpanded,
-                            onLongPress = ::enterBlockEdit,
-                            onToggleExpand = {
-                                expandedId =
-                                    if (expandedId == card.workoutExercise.id) null
-                                    else card.workoutExercise.id
-                            },
-                            onDone = { viewModel.setDone(card.workoutExercise.id, it) },
-                            onHistory = { historyFor = card },
-                            onAddSet = { viewModel.addSet(card.workoutExercise.id) },
-                            onUpdateSet = viewModel::updateSet,
-                            onDeleteSet = viewModel::deleteSet,
-                            onNote = { viewModel.setNote(card.workoutExercise.id, it) },
+                    item(key = "warmup") {
+                        PhaseSection(
+                            title = "Разминка",
+                            expanded = warmupExpanded,
+                            onToggle = { warmupExpanded = !warmupExpanded },
+                            note = current.workout.warmupNote.orEmpty(),
+                            onNoteChange = viewModel::setWarmupNote,
+                            elapsedMs = current.workout.warmupElapsedMs,
+                            onElapsedChange = viewModel::setWarmupElapsedMs,
                             imeActions = imeActions,
-                            onLeaveViewport = { if (isExpanded) stickyVisible = false },
-                            onSetInViewport = { setIndex, coords ->
-                                val list = listCoords
-                                if (isExpanded && list != null && list.isAttached && coords.isAttached) {
-                                    val box = list.localBoundingBoxOf(coords, clipBounds = false)
-                                    setBounds[setIndex] = box.top to box.bottom
-                                    stickySetIndex =
-                                        pickStickySetIndex(
-                                            setBounds,
-                                            filterBarH + stickyHeaderH + stickyOffsetPx,
-                                        )
-                                }
-                            },
-                            onCardInViewport = { coords ->
-                                val list = listCoords
-                                if (!isExpanded || list == null || !list.isAttached || !coords.isAttached) {
-                                    if (isExpanded) stickyVisible = false
-                                } else {
-                                    val box = list.localBoundingBoxOf(coords, clipBounds = false)
-                                    val headerH = stickyHeaderH
-                                    stickyVisible = box.bottom > filterBarH && box.top < filterBarH
-                                    stickyOffsetPx =
-                                        if (headerH > 0f) {
-                                            minOf(0f, box.bottom - filterBarH - headerH)
-                                        } else {
-                                            0f
-                                        }
-                                    stickySetIndex = pickStickySetIndex(
-                                        setBounds,
-                                        filterBarH + headerH + stickyOffsetPx,
-                                    )
-                                }
-                            },
                         )
                     }
-                    item {
-                        OutlinedButton(
-                            onClick = { addExerciseOpen = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Добавить упражнение")
+                    item(key = "exercises-header") {
+                        CollapsibleSectionHeader(
+                            title = "Упражнения",
+                            expanded = exercisesExpanded,
+                            onToggle = {
+                                exercisesExpanded = !exercisesExpanded
+                                if (!exercisesExpanded) {
+                                    expandedId = null
+                                    stickyVisible = false
+                                }
+                            },
+                            subtitle = "${visibleExercises.size}",
+                        )
+                    }
+                    if (exercisesExpanded) {
+                        itemsIndexed(visibleExercises, key = { _, card -> card.workoutExercise.id }) { _, card ->
+                            val isExpanded = expandedId == card.workoutExercise.id
+                            ExerciseBlock(
+                                card = card,
+                                equipment = equipment,
+                                defaultBarKg = defaultBarKg,
+                                expanded = isExpanded,
+                                onLongPress = ::enterBlockEdit,
+                                onToggleExpand = {
+                                    expandedId =
+                                        if (expandedId == card.workoutExercise.id) null
+                                        else card.workoutExercise.id
+                                },
+                                onDone = { viewModel.setDone(card.workoutExercise.id, it) },
+                                onHistory = { historyFor = card },
+                                onAddSet = { viewModel.addSet(card.workoutExercise.id) },
+                                onUpdateSet = viewModel::updateSet,
+                                onDeleteSet = viewModel::deleteSet,
+                                onNote = { viewModel.setNote(card.workoutExercise.id, it) },
+                                imeActions = imeActions,
+                                onLeaveViewport = { if (isExpanded) stickyVisible = false },
+                                onSetInViewport = { setIndex, coords ->
+                                    val list = listCoords
+                                    if (isExpanded && list != null && list.isAttached && coords.isAttached) {
+                                        val box = list.localBoundingBoxOf(coords, clipBounds = false)
+                                        setBounds[setIndex] = box.top to box.bottom
+                                        stickySetIndex =
+                                            pickStickySetIndex(
+                                                setBounds,
+                                                filterBarH + stickyHeaderH + stickyOffsetPx,
+                                            )
+                                    }
+                                },
+                                onCardInViewport = { coords ->
+                                    val list = listCoords
+                                    if (!isExpanded || list == null || !list.isAttached || !coords.isAttached) {
+                                        if (isExpanded) stickyVisible = false
+                                    } else {
+                                        val box = list.localBoundingBoxOf(coords, clipBounds = false)
+                                        val headerH = stickyHeaderH
+                                        stickyVisible = box.bottom > filterBarH && box.top < filterBarH
+                                        stickyOffsetPx =
+                                            if (headerH > 0f) {
+                                                minOf(0f, box.bottom - filterBarH - headerH)
+                                            } else {
+                                                0f
+                                            }
+                                        stickySetIndex = pickStickySetIndex(
+                                            setBounds,
+                                            filterBarH + headerH + stickyOffsetPx,
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        item(key = "add-exercise") {
+                            OutlinedButton(
+                                onClick = { addExerciseOpen = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Добавить упражнение")
+                            }
                         }
                     }
-                    item {
+                    item(key = "cooldown") {
+                        PhaseSection(
+                            title = "Заминка",
+                            expanded = cooldownExpanded,
+                            onToggle = { cooldownExpanded = !cooldownExpanded },
+                            note = current.workout.cooldownNote.orEmpty(),
+                            onNoteChange = viewModel::setCooldownNote,
+                            elapsedMs = current.workout.cooldownElapsedMs,
+                            onElapsedChange = viewModel::setCooldownElapsedMs,
+                            imeActions = imeActions,
+                        )
+                    }
+                    item(key = "finish") {
                         Spacer(Modifier.height(8.dp))
                         if (current.workout.status == WorkoutStatus.DRAFT) {
                             Button(
@@ -388,7 +437,7 @@ fun WorkoutDetailScreen(
                     }
                 }
             }
-            if (!reorderMode && stickyVisible && expandedCard != null) {
+            if (!reorderMode && exercisesExpanded && stickyVisible && expandedCard != null) {
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -466,6 +515,195 @@ fun WorkoutDetailScreen(
                 addExerciseOpen = false
             },
         )
+    }
+}
+
+@Composable
+private fun CollapsibleSectionHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    subtitle: String? = null,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhaseSection(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    note: String,
+    onNoteChange: (String?) -> Unit,
+    elapsedMs: Long,
+    onElapsedChange: (Long) -> Unit,
+    imeActions: KeyboardActions,
+) {
+    var draft by remember(note) { mutableStateOf(note) }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                )
+            }
+            if (expanded) {
+                Spacer(Modifier.height(10.dp))
+                PhaseElapsedTimer(
+                    elapsedMs = elapsedMs,
+                    onElapsedChange = onElapsedChange,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = {
+                        draft = it
+                        onNoteChange(it)
+                    },
+                    label = { Text("Заметка") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewWhenFocused(),
+                    minLines = 2,
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = imeActions,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhaseElapsedTimer(
+    elapsedMs: Long,
+    onElapsedChange: (Long) -> Unit,
+) {
+    var running by remember { mutableStateOf(false) }
+    var baseElapsed by remember { mutableLongStateOf(elapsedMs) }
+    var startedAt by remember { mutableStateOf<Long?>(null) }
+    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(elapsedMs, running) {
+        if (!running) {
+            baseElapsed = elapsedMs
+        }
+    }
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        while (true) {
+            nowTick = System.currentTimeMillis()
+            delay(250)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val start = startedAt
+            if (running && start != null) {
+                val total = baseElapsed + (System.currentTimeMillis() - start).coerceAtLeast(0L)
+                onElapsedChange(total)
+            }
+        }
+    }
+
+    val displayMs = if (running) {
+        val start = startedAt ?: nowTick
+        baseElapsed + (nowTick - start).coerceAtLeast(0L)
+    } else {
+        baseElapsed
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            formatElapsed(displayMs),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalIconButton(
+            onClick = {
+                if (running) {
+                    val start = startedAt ?: System.currentTimeMillis()
+                    val total = baseElapsed + (System.currentTimeMillis() - start).coerceAtLeast(0L)
+                    baseElapsed = total
+                    startedAt = null
+                    running = false
+                    onElapsedChange(total)
+                } else {
+                    startedAt = System.currentTimeMillis()
+                    running = true
+                }
+            },
+            shape = CircleShape,
+        ) {
+            if (running) {
+                Icon(Icons.Outlined.Stop, contentDescription = "Стоп")
+            } else {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Старт")
+            }
+        }
+    }
+}
+
+private fun formatElapsed(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0L) {
+        String.format(Locale.getDefault(), "%d:%02d:%02d", h, m, s)
+    } else {
+        String.format(Locale.getDefault(), "%02d:%02d", m, s)
     }
 }
 

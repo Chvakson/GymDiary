@@ -90,4 +90,20 @@ class WorkoutDetailViewModel(
     fun reopen() {
         viewModelScope.launch { repository.reopenWorkout(workoutId) }
     }
+
+    fun setWarmupNote(note: String?) {
+        viewModelScope.launch { repository.setWarmupNote(workoutId, note) }
+    }
+
+    fun setCooldownNote(note: String?) {
+        viewModelScope.launch { repository.setCooldownNote(workoutId, note) }
+    }
+
+    fun setWarmupElapsedMs(elapsedMs: Long) {
+        viewModelScope.launch { repository.setWarmupElapsedMs(workoutId, elapsedMs) }
+    }
+
+    fun setCooldownElapsedMs(elapsedMs: Long) {
+        viewModelScope.launch { repository.setCooldownElapsedMs(workoutId, elapsedMs) }
+    }
 }

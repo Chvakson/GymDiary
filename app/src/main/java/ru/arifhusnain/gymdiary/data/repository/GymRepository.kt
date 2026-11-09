@@ -184,6 +184,10 @@ class GymRepository(private val db: AppDatabase) {
                 notes = null,
                 startedAtMillis = System.currentTimeMillis(),
                 finishedAtMillis = null,
+                warmupNote = null,
+                cooldownNote = null,
+                warmupElapsedMs = 0L,
+                cooldownElapsedMs = 0L,
             ),
         )
         workoutExercises.insertAll(
@@ -587,6 +591,26 @@ class GymRepository(private val db: AppDatabase) {
     suspend fun reopenWorkout(workoutId: String) {
         val workout = workouts.get(workoutId) ?: return
         workouts.update(workout.copy(status = WorkoutStatus.DRAFT, finishedAtMillis = null))
+    }
+
+    suspend fun setWarmupNote(workoutId: String, note: String?) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(workout.copy(warmupNote = note?.trim()?.ifBlank { null }))
+    }
+
+    suspend fun setCooldownNote(workoutId: String, note: String?) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(workout.copy(cooldownNote = note?.trim()?.ifBlank { null }))
+    }
+
+    suspend fun setWarmupElapsedMs(workoutId: String, elapsedMs: Long) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(workout.copy(warmupElapsedMs = elapsedMs.coerceAtLeast(0L)))
+    }
+
+    suspend fun setCooldownElapsedMs(workoutId: String, elapsedMs: Long) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(workout.copy(cooldownElapsedMs = elapsedMs.coerceAtLeast(0L)))
     }
 
     suspend fun deleteWorkout(workoutId: String) {

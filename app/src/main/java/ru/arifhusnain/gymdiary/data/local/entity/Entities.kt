@@ -76,6 +76,14 @@ data class WorkoutEntity(
     val notes: String?,
     val startedAtMillis: Long,
     val finishedAtMillis: Long?,
+    /** Free-form warm-up note for this workout. */
+    val warmupNote: String? = null,
+    /** Free-form cool-down note for this workout. */
+    val cooldownNote: String? = null,
+    /** Accumulated warm-up timer (paused or last stop), milliseconds. */
+    val warmupElapsedMs: Long = 0L,
+    /** Accumulated cool-down timer (paused or last stop), milliseconds. */
+    val cooldownElapsedMs: Long = 0L,
 )
 
 @Entity(
