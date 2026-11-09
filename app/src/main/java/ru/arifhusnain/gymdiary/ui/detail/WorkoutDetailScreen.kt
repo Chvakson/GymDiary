@@ -532,8 +532,12 @@ private fun ExercisesSection(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+        tonalElevation = 0.dp,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -618,8 +622,12 @@ private fun PhaseSection(
     var draft by remember(note) { mutableStateOf(note) }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+        tonalElevation = 0.dp,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -804,7 +812,10 @@ private fun ExerciseBlock(
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        tonalElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = if (expanded) {
             Modifier.onGloballyPositioned(onCardInViewport)
         } else {
