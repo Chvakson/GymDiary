@@ -282,20 +282,15 @@ object GymBackupJson {
         arr.orEmpty().mapObjects { o ->
             val byId = o.nullableString("defaultEquipmentId")
             val byName = o.nullableString("defaultEquipmentName")
-            val resolved = when {
-                byId != null && equipment.any { it.id == byId } -> byId
-                byId != null && equipment.isEmpty() -> byId
-                !byName.isNullOrBlank() -> equipment.find {
-                    it.name.equals(byName, ignoreCase = true) ||
-                        it.chipLabel().equals(byName, ignoreCase = true)
-                }?.id
-                else -> byId
-            }
             ExerciseEntity(
                 id = o.getString("id"),
                 name = o.getString("name"),
-                muscleGroup = o.nullableString("muscleGroup") ?: MuscleGroup.OTHER.name,
-                defaultEquipmentId = resolved,
+                muscleGroup = BackupExerciseParse.muscleGroup(o.nullableString("muscleGroup")),
+                defaultEquipmentId = BackupExerciseParse.defaultEquipmentId(
+                    byId = byId,
+                    byName = byName,
+                    equipment = equipment,
+                ),
             )
         }
 
@@ -320,7 +315,7 @@ object GymBackupJson {
                 isSuperset = o.optBoolean("isSuperset", false),
                 partA = o.nullableString("partA"),
                 partB = o.nullableString("partB"),
-                muscleGroup = o.nullableString("muscleGroup") ?: MuscleGroup.OTHER.name,
+                muscleGroup = BackupExerciseParse.muscleGroup(o.nullableString("muscleGroup")),
             )
         }
 
@@ -361,7 +356,7 @@ object GymBackupJson {
                 isSuperset = o.optBoolean("isSuperset", false),
                 partA = o.nullableString("partA"),
                 partB = o.nullableString("partB"),
-                muscleGroup = o.nullableString("muscleGroup") ?: MuscleGroup.OTHER.name,
+                muscleGroup = BackupExerciseParse.muscleGroup(o.nullableString("muscleGroup")),
             )
         }
 
