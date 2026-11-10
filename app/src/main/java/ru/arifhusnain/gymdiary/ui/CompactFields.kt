@@ -1,8 +1,7 @@
 package ru.arifhusnain.gymdiary.ui
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
@@ -16,9 +15,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-/** Default Material outlined field is 56.dp; keep single-line fields tighter. */
-val CompactTextFieldMinHeight = 44.dp
-val CompactTextFieldMaxHeight = 52.dp
+/**
+ * Material OutlinedTextField applies an internal minHeight of 56.dp after the caller
+ * modifier; an exact [CompactTextFieldHeight] on single-line fields wins the max
+ * constraint and shrinks the control.
+ */
+val CompactTextFieldHeight = 48.dp
 
 /** Shared inner padding for set / exercise / template / settings cards. */
 val CompactCardPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
@@ -49,13 +51,7 @@ fun CompactOutlinedTextField(
     minLines: Int = 1,
     shape: Shape = OutlinedTextFieldDefaults.shape,
 ) {
-    val fieldModifier = if (singleLine) {
-        modifier
-            .defaultMinSize(minHeight = CompactTextFieldMinHeight)
-            .heightIn(max = CompactTextFieldMaxHeight)
-    } else {
-        modifier.defaultMinSize(minHeight = CompactTextFieldMinHeight)
-    }
+    val fieldModifier = if (singleLine) modifier.height(CompactTextFieldHeight) else modifier
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
