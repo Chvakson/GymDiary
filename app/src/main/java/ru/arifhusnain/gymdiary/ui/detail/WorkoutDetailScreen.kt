@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
 import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
 import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
+import ru.arifhusnain.gymdiary.ui.CompactSetPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -426,15 +427,15 @@ fun WorkoutDetailScreen(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .padding(top = filterBarDp)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 12.dp)
                         .zIndex(1f)
                         .offset { IntOffset(0, stickyOffsetPx.toInt()) }
                         .onGloballyPositioned { stickyHeaderH = it.size.height.toFloat() },
-                    shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    tonalElevation = 2.dp,
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     ExerciseHeaderRow(
                         name = expandedCard.workoutExercise.nameSnapshot,
@@ -446,7 +447,8 @@ fun WorkoutDetailScreen(
                         onToggleExpand = { expandedId = null },
                         onHistory = { historyFor = expandedCard },
                         onAddSet = { viewModel.addSet(expandedCard.workoutExercise.id) },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        compact = true,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -831,8 +833,8 @@ private fun ExerciseBlock(
                 onAddSet = if (expanded) onAddSet else null,
             )
             if (expanded) {
-                Spacer(Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(4.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     card.currentSets.forEachIndexed { index, set ->
                         SetEditor(
                             index = index + 1,
@@ -888,10 +890,14 @@ private fun ExerciseHeaderRow(
     onHistory: () -> Unit,
     onRemove: (() -> Unit)? = null,
     onAddSet: (() -> Unit)? = null,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val trimmedComment = comment?.trim()?.takeIf { it.isNotEmpty() }
-    Row(verticalAlignment = Alignment.Top, modifier = modifier.fillMaxWidth()) {
+    Row(
+        verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top,
+        modifier = modifier.fillMaxWidth(),
+    ) {
         Checkbox(
             checked = done,
             onCheckedChange = onDone,
@@ -899,7 +905,7 @@ private fun ExerciseHeaderRow(
         Column(
             Modifier
                 .weight(1f)
-                .padding(top = 10.dp)
+                .padding(top = if (compact) 0.dp else 10.dp)
                 .then(
                     if (onLongPress != null) {
                         Modifier.combinedClickable(
@@ -913,20 +919,24 @@ private fun ExerciseHeaderRow(
         ) {
             Text(
                 name,
-                style = MaterialTheme.typography.titleMedium,
+                style = if (compact) {
+                    MaterialTheme.typography.titleSmall
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
+                maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (setLabel != null) {
                 Text(
                     setLabel,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
             if (showSummary) {
@@ -962,18 +972,27 @@ private fun ExerciseHeaderRow(
                 }
             }
         }
-        IconButton(onClick = onToggleExpand) {
-            Icon(
-                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                contentDescription = if (expanded) "Свернуть" else "Развернуть",
-            )
-        }
-        IconButton(onClick = onHistory) {
-            Icon(Icons.Outlined.History, contentDescription = "Вся история")
-        }
-        if (onRemove != null) {
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Убрать из тренировки")
+        if (!compact) {
+            IconButton(onClick = onToggleExpand) {
+                Icon(
+                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                )
+            }
+            IconButton(onClick = onHistory) {
+                Icon(Icons.Outlined.History, contentDescription = "Вся история")
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "Убрать из тренировки")
+                }
+            }
+        } else {
+            IconButton(onClick = onToggleExpand) {
+                Icon(
+                    Icons.Outlined.ExpandLess,
+                    contentDescription = "Свернуть",
+                )
             }
         }
         if (onAddSet != null) {
@@ -999,26 +1018,26 @@ private fun SetEditor(
     onPositioned: (LayoutCoordinates) -> Unit = {},
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.background,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned(onPositioned),
     ) {
-        Column(Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV)) {
+        Column(Modifier.padding(CompactSetPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$index",
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.weight(1f),
             )
-            FilledTonalIconButton(onClick = onDelete, shape = CircleShape) {
+            IconButton(onClick = onDelete) {
                 Icon(Icons.Outlined.Close, contentDescription = "Удалить подход")
             }
         }
@@ -1041,7 +1060,7 @@ private fun SetEditor(
             imeActions = imeActions,
         )
         if (isSuperset) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             MovementBlock(
                 title = partB,
                 setId = set.id,

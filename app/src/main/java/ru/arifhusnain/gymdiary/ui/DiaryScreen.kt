@@ -5,14 +5,19 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import ru.arifhusnain.gymdiary.ui.exercises.ExercisesScreen
 import ru.arifhusnain.gymdiary.ui.exercises.ExercisesViewModel
 import ru.arifhusnain.gymdiary.ui.list.WorkoutListScreen
@@ -45,10 +50,25 @@ fun DiaryScreen(
                     title = { Text("Дневник") },
                     actions = { SettingsGearButton(onClick = onSettings) },
                 )
-                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                PrimaryTabRow(
+                    selectedTabIndex = tab.ordinal,
+                    indicator = {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(
+                                selectedTabIndex = tab.ordinal,
+                                matchContentSize = false,
+                            ),
+                            width = Dp.Unspecified,
+                            height = 3.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    divider = {},
+                ) {
                     DiaryTab.entries.forEach { item ->
+                        val selected = item == tab
                         Tab(
-                            selected = item == tab,
+                            selected = selected,
                             onClick = { onTabChange(item) },
                             text = {
                                 Text(
@@ -56,6 +76,12 @@ fun DiaryScreen(
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 )
                             },
                         )
