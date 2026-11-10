@@ -26,7 +26,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
+import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -104,7 +106,7 @@ fun ExercisesScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            OutlinedTextField(
+            CompactOutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
@@ -193,7 +195,7 @@ fun ExercisesScreen(
                                 },
                         ) {
                             Row(
-                                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -314,7 +316,7 @@ private fun ExerciseEditorDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                CompactOutlinedTextField(
                     value = name,
                     onValueChange = {
                         name = it

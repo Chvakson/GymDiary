@@ -44,7 +44,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
+import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -532,7 +534,7 @@ private fun ExercisesSection(
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -557,8 +559,8 @@ private fun ExercisesSection(
                 )
             }
             if (expanded) {
-                Spacer(Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     cards.forEach { card ->
                         val id = card.workoutExercise.id
                         val isExpanded = expandedId == id
@@ -622,7 +624,7 @@ private fun PhaseSection(
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -650,7 +652,7 @@ private fun PhaseSection(
                     onStop = onStop,
                 )
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
+                CompactOutlinedTextField(
                     value = draft,
                     onValueChange = {
                         draft = it
@@ -814,7 +816,7 @@ private fun ExerciseBlock(
             Modifier
         },
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV)) {
             ExerciseHeaderRow(
                 name = card.workoutExercise.nameSnapshot,
                 done = card.workoutExercise.isDone,
@@ -829,8 +831,8 @@ private fun ExerciseBlock(
                 onAddSet = if (expanded) onAddSet else null,
             )
             if (expanded) {
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     card.currentSets.forEachIndexed { index, set ->
                         SetEditor(
                             index = index + 1,
@@ -850,7 +852,7 @@ private fun ExerciseBlock(
                 var note by remember(card.workoutExercise.id, card.workoutExercise.notes) {
                     mutableStateOf(card.workoutExercise.notes.orEmpty())
                 }
-                OutlinedTextField(
+                CompactOutlinedTextField(
                     value = note,
                     onValueChange = {
                         note = it
@@ -1005,7 +1007,7 @@ private fun SetEditor(
             .fillMaxWidth()
             .onGloballyPositioned(onPositioned),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$index",
@@ -1121,7 +1123,7 @@ private fun MovementBlock(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            CompactOutlinedTextField(
                 value = weightText,
                 onValueChange = { raw ->
                     val text = raw.replace(',', '.')
@@ -1274,7 +1276,7 @@ private fun NumberField(
     onText: ((String) -> Unit)? = null,
 ) {
     var text by remember(fieldKey) { mutableStateOf(initial) }
-    OutlinedTextField(
+    CompactOutlinedTextField(
         value = text,
         onValueChange = { raw ->
             val normalized = raw.replace(',', '.')

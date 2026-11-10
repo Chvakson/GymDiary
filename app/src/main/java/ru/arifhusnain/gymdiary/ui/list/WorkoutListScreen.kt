@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -377,7 +379,7 @@ private fun WorkoutCard(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            Modifier.padding(horizontal = CompactCardPaddingH, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -444,7 +446,7 @@ private fun TemplatePickerSheet(
                         .padding(vertical = 6.dp),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                        Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {

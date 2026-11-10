@@ -30,7 +30,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
+import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -212,7 +214,7 @@ fun TemplateEditScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item {
-                    OutlinedTextField(
+                    CompactOutlinedTextField(
                         value = name,
                         onValueChange = viewModel::setName,
                         label = { Text("Название шаблона", maxLines = 1, softWrap = false) },
@@ -389,7 +391,7 @@ private fun TemplateExerciseEditor(
         },
     ) {
         Column(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(
@@ -423,7 +425,7 @@ private fun TemplateExerciseEditor(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
             if (row.isSuperset) {
-                OutlinedTextField(
+                CompactOutlinedTextField(
                     value = title,
                     onValueChange = {
                         title = it
@@ -498,7 +500,7 @@ private fun CatalogPickButton(
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
     ) {
         Column(
             Modifier.fillMaxWidth(),
@@ -536,7 +538,7 @@ fun MuscleGroupDropdown(
         onExpandedChange = { expanded = it },
         modifier = modifier,
     ) {
-        OutlinedTextField(
+        CompactOutlinedTextField(
             value = selected.title,
             onValueChange = {},
             readOnly = true,

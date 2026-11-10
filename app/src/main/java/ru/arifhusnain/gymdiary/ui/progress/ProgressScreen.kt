@@ -51,6 +51,8 @@ import ru.arifhusnain.gymdiary.data.repository.ProgressPoint
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
 import ru.arifhusnain.gymdiary.ui.SettingsGearButton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -266,7 +268,7 @@ private fun StatCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV)) {
             Text(
                 title,
                 style = MaterialTheme.typography.labelLarge,
@@ -302,7 +304,7 @@ private fun MuscleGroupAccordion(
         },
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

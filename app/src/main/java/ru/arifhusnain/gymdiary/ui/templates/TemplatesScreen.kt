@@ -22,7 +22,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import ru.arifhusnain.gymdiary.ui.CompactCardPadding
+import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -97,7 +98,7 @@ fun TemplatesScreen(
                             onLongClick = { pendingDelete = template },
                         ),
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(CompactCardPadding)) {
                         Text(
                             Notation.displayTemplateName(template.name),
                             style = MaterialTheme.typography.titleMedium,
@@ -140,7 +141,7 @@ fun TemplatesScreen(
             onDismissRequest = { createOpen = false },
             title = { Text("Новый шаблон") },
             text = {
-                OutlinedTextField(
+                CompactOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Название") },

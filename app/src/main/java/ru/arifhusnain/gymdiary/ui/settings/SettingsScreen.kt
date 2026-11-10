@@ -31,7 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
+import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -259,7 +261,7 @@ private fun SettingsSection(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -296,7 +298,7 @@ private fun DataCluster(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -323,7 +325,7 @@ private fun EquipmentCluster(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -372,7 +374,7 @@ private fun BarRow(
             onClick = onSelect,
             label = { Text("★", maxLines = 1, softWrap = false) },
         )
-        OutlinedTextField(
+        CompactOutlinedTextField(
             value = name,
             onValueChange = {
                 name = it
@@ -386,7 +388,7 @@ private fun BarRow(
                 .weight(1f)
                 .bringIntoViewWhenFocused(),
         )
-        OutlinedTextField(
+        CompactOutlinedTextField(
             value = kg,
             onValueChange = { raw ->
                 val text = raw.replace(',', '.')
@@ -427,7 +429,7 @@ private fun OtherRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        OutlinedTextField(
+        CompactOutlinedTextField(
             value = name,
             onValueChange = {
                 name = it
