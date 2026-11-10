@@ -90,8 +90,8 @@ import ru.arifhusnain.gymdiary.data.repository.ExerciseCard
 import ru.arifhusnain.gymdiary.data.repository.HistoryLine
 import ru.arifhusnain.gymdiary.domain.Dates
 import ru.arifhusnain.gymdiary.domain.Notation
-import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
+import ru.arifhusnain.gymdiary.ui.SettingsGearButton
 import ru.arifhusnain.gymdiary.ui.bringIntoViewWhenFocused
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 import ru.arifhusnain.gymdiary.ui.hideImeOnTapOutside
@@ -105,9 +105,6 @@ import java.util.Locale
 fun WorkoutDetailScreen(
     viewModel: WorkoutDetailViewModel,
     onBack: () -> Unit,
-    onOpenExercises: () -> Unit,
-    onOpenTemplates: () -> Unit,
-    onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val detail by viewModel.detail.collectAsStateWithLifecycle()
@@ -139,12 +136,7 @@ fun WorkoutDetailScreen(
                     }
                 },
                 actions = {
-                    AppOverflowMenu(
-                        onExercises = onOpenExercises,
-                        onTemplates = onOpenTemplates,
-                        onProgress = onOpenProgress,
-                        onSettings = onOpenSettings,
-                    )
+                    SettingsGearButton(onClick = onOpenSettings)
                 },
             )
         },
@@ -1006,7 +998,8 @@ private fun SetEditor(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        tonalElevation = 3.dp,
+        color = MaterialTheme.colorScheme.background,
+        tonalElevation = 0.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()

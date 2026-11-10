@@ -55,6 +55,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.TemplateExerciseEntity
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
+import ru.arifhusnain.gymdiary.ui.SettingsGearButton
 import ru.arifhusnain.gymdiary.ui.exercises.CatalogPickerDialog
 import ru.arifhusnain.gymdiary.ui.reorder.DragReorderColumn
 
@@ -71,6 +72,7 @@ private sealed class PickerTarget {
 fun TemplateEditScreen(
     viewModel: TemplateEditViewModel,
     onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val name by viewModel.name.collectAsStateWithLifecycle()
     val rows by viewModel.drafts.collectAsStateWithLifecycle()
@@ -106,6 +108,7 @@ fun TemplateEditScreen(
                     TextButton(onClick = viewModel::save) {
                         Text("Сохранить")
                     }
+                    SettingsGearButton(onClick = onOpenSettings)
                 },
             )
         },

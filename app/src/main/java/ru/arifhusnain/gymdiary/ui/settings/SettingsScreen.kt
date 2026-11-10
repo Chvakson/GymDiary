@@ -64,7 +64,6 @@ import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.ThemeMode
 import ru.arifhusnain.gymdiary.domain.Notation
-import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import ru.arifhusnain.gymdiary.ui.BackupMenuHost
 import ru.arifhusnain.gymdiary.ui.ExportPeriodDialog
 import ru.arifhusnain.gymdiary.ui.bringIntoViewWhenFocused
@@ -76,9 +75,6 @@ import ru.arifhusnain.gymdiary.ui.rememberHideImeActions
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onExercises: () -> Unit,
-    onTemplates: () -> Unit,
-    onProgress: () -> Unit,
     onBack: () -> Unit,
 ) {
     val drafts by viewModel.drafts.collectAsStateWithLifecycle()
@@ -121,12 +117,6 @@ fun SettingsScreen(
                         TextButton(onClick = viewModel::save) {
                             Text("Сохранить")
                         }
-                        AppOverflowMenu(
-                            onExercises = onExercises,
-                            onTemplates = onTemplates,
-                            onProgress = onProgress,
-                            onSettings = {},
-                        )
                     },
                 )
             },

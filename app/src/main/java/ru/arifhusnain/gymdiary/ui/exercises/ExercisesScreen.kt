@@ -5,14 +5,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
@@ -51,7 +52,6 @@ import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
-import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.MuscleGroupChipBar
 import ru.arifhusnain.gymdiary.ui.templates.MuscleGroupDropdown
@@ -60,10 +60,7 @@ import ru.arifhusnain.gymdiary.ui.templates.MuscleGroupDropdown
 @Composable
 fun ExercisesScreen(
     viewModel: ExercisesViewModel,
-    onTemplates: () -> Unit,
-    onProgress: () -> Unit,
-    onSettings: () -> Unit,
-    onBack: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val equipment by viewModel.equipment.collectAsStateWithLifecycle()
@@ -89,23 +86,11 @@ fun ExercisesScreen(
     }
 
     Scaffold(
+        contentWindowInsets = if (embedded) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                title = { Text("Упражнения") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Назад")
-                    }
-                },
-                actions = {
-                    AppOverflowMenu(
-                        onExercises = {},
-                        onTemplates = onTemplates,
-                        onProgress = onProgress,
-                        onSettings = onSettings,
-                    )
-                },
-            )
+            if (!embedded) {
+                TopAppBar(title = { Text("Упражнения") })
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
@@ -182,7 +167,12 @@ fun ExercisesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 16.dp,
+                        bottom = if (embedded) 72.dp else 96.dp,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(filtered, key = { it.id }) { item ->

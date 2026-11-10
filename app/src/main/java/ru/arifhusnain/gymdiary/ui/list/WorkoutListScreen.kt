@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -65,7 +67,6 @@ import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.data.repository.WorkoutListItem
 import ru.arifhusnain.gymdiary.domain.Dates
 import ru.arifhusnain.gymdiary.domain.Notation
-import ru.arifhusnain.gymdiary.ui.AppOverflowMenu
 import java.time.Instant
 import java.time.ZoneId
 
@@ -81,11 +82,8 @@ private data class MonthSection(
 fun WorkoutListScreen(
     viewModel: WorkoutListViewModel,
     onOpenWorkout: (String) -> Unit,
-    onOpenExercises: () -> Unit,
-    onOpenTemplates: () -> Unit,
-    onOpenProgress: () -> Unit,
-    onOpenSettings: () -> Unit,
     onEditTemplate: (String) -> Unit,
+    embedded: Boolean = false,
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val workouts = ui.items
@@ -104,18 +102,11 @@ fun WorkoutListScreen(
     }
 
     Scaffold(
+        contentWindowInsets = if (embedded) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                title = { Text("Список тренировок") },
-                actions = {
-                    AppOverflowMenu(
-                        onExercises = onOpenExercises,
-                        onTemplates = onOpenTemplates,
-                        onProgress = onOpenProgress,
-                        onSettings = onOpenSettings,
-                    )
-                },
-            )
+            if (!embedded) {
+                TopAppBar(title = { Text("Тренировки") })
+            }
         },
         floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = {
@@ -161,7 +152,7 @@ fun WorkoutListScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 4.dp,
-                            bottom = 96.dp,
+                            bottom = if (embedded) 72.dp else 96.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
