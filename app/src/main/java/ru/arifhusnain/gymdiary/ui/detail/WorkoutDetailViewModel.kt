@@ -122,4 +122,12 @@ class WorkoutDetailViewModel(
     fun onCooldownStop(elapsedMs: Long) {
         viewModelScope.launch { repository.markCooldownStop(workoutId, elapsedMs) }
     }
+
+    fun resetWarmupTimer() {
+        viewModelScope.launch { repository.resetWarmupTimer(workoutId) }
+    }
+
+    fun resetCooldownTimer() {
+        viewModelScope.launch { repository.resetCooldownTimer(workoutId) }
+    }
 }

@@ -654,6 +654,30 @@ class GymRepository(private val db: AppDatabase) {
         )
     }
 
+    /** Clears warm-up elapsed and Play/Stop timestamps. */
+    suspend fun resetWarmupTimer(workoutId: String) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(
+            workout.copy(
+                warmupElapsedMs = 0L,
+                warmupFirstPlayAtMillis = null,
+                warmupLastStopAtMillis = null,
+            ),
+        )
+    }
+
+    /** Clears cool-down elapsed and Play/Stop timestamps. */
+    suspend fun resetCooldownTimer(workoutId: String) {
+        val workout = workouts.get(workoutId) ?: return
+        workouts.update(
+            workout.copy(
+                cooldownElapsedMs = 0L,
+                cooldownFirstPlayAtMillis = null,
+                cooldownLastStopAtMillis = null,
+            ),
+        )
+    }
+
     suspend fun deleteWorkout(workoutId: String) {
         workouts.delete(workoutId)
     }

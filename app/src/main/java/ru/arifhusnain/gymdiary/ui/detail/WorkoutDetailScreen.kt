@@ -293,6 +293,7 @@ fun WorkoutDetailScreen(
                             lastStopAtMillis = current.workout.warmupLastStopAtMillis,
                             onPlay = viewModel::onWarmupPlay,
                             onStop = viewModel::onWarmupStop,
+                            onReset = viewModel::resetWarmupTimer,
                             imeActions = imeActions,
                         )
                     }
@@ -372,6 +373,7 @@ fun WorkoutDetailScreen(
                             lastStopAtMillis = current.workout.cooldownLastStopAtMillis,
                             onPlay = viewModel::onCooldownPlay,
                             onStop = viewModel::onCooldownStop,
+                            onReset = viewModel::resetCooldownTimer,
                             imeActions = imeActions,
                         )
                     }
@@ -612,6 +614,7 @@ private fun PhaseSection(
     lastStopAtMillis: Long?,
     onPlay: () -> Unit,
     onStop: (Long) -> Unit,
+    onReset: () -> Unit,
     imeActions: KeyboardActions,
 ) {
     var draft by remember(note) { mutableStateOf(note) }
@@ -646,11 +649,13 @@ private fun PhaseSection(
             if (expanded) {
                 Spacer(Modifier.height(10.dp))
                 PhaseElapsedTimer(
+                    phaseTitle = title,
                     elapsedMs = elapsedMs,
                     firstPlayAtMillis = firstPlayAtMillis,
                     lastStopAtMillis = lastStopAtMillis,
                     onPlay = onPlay,
                     onStop = onStop,
+                    onReset = onReset,
                 )
                 Spacer(Modifier.height(10.dp))
                 CompactOutlinedTextField(
@@ -675,16 +680,19 @@ private fun PhaseSection(
 
 @Composable
 private fun PhaseElapsedTimer(
+    phaseTitle: String,
     elapsedMs: Long,
     firstPlayAtMillis: Long?,
     lastStopAtMillis: Long?,
     onPlay: () -> Unit,
     onStop: (Long) -> Unit,
+    onReset: () -> Unit,
 ) {
     var running by remember { mutableStateOf(false) }
     var baseElapsed by remember { mutableLongStateOf(elapsedMs) }
     var startedAt by remember { mutableStateOf<Long?>(null) }
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var confirmReset by remember { mutableStateOf(false) }
 
     LaunchedEffect(elapsedMs, running) {
         if (!running) {
@@ -714,6 +722,10 @@ private fun PhaseElapsedTimer(
     } else {
         baseElapsed
     }
+    val canReset = running ||
+        displayMs > 0L ||
+        firstPlayAtMillis != null ||
+        lastStopAtMillis != null
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -765,6 +777,40 @@ private fun PhaseElapsedTimer(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (canReset) {
+            TextButton(
+                onClick = { confirmReset = true },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text("Сбросить таймер")
+            }
+        }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Сбросить «$phaseTitle»?") },
+            text = {
+                Text(
+                    "Таймер остановится, накопленное время и метки старта/стопа будут очищены.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        running = false
+                        startedAt = null
+                        baseElapsed = 0L
+                        confirmReset = false
+                        onReset()
+                    },
+                ) { Text("Сбросить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Отмена") }
+            },
+        )
     }
 }
 
