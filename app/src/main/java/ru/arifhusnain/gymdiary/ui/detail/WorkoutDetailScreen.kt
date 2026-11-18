@@ -328,6 +328,7 @@ fun WorkoutDetailScreen(
                             onAddSet = { viewModel.addSet(it) },
                             onUpdateSet = viewModel::updateSet,
                             onDeleteSet = viewModel::deleteSet,
+                            onStartRest = viewModel::startRest,
                             onNote = { id, note -> viewModel.setNote(id, note) },
                             onAddExercise = { addExerciseOpen = true },
                             onLeaveViewport = { id ->
@@ -539,6 +540,7 @@ private fun ExercisesSection(
     onAddSet: (String) -> Unit,
     onUpdateSet: (SetEntity) -> Unit,
     onDeleteSet: (SetEntity) -> Unit,
+    onStartRest: () -> Unit,
     onNote: (String, String?) -> Unit,
     onAddExercise: () -> Unit,
     onLeaveViewport: (String) -> Unit,
@@ -597,6 +599,7 @@ private fun ExercisesSection(
                             onAddSet = { onAddSet(id) },
                             onUpdateSet = onUpdateSet,
                             onDeleteSet = onDeleteSet,
+                            onStartRest = onStartRest,
                             onNote = { onNote(id, it) },
                             imeActions = imeActions,
                             onLeaveViewport = { if (isExpanded) onLeaveViewport(id) },
@@ -858,6 +861,7 @@ private fun ExerciseBlock(
     onAddSet: () -> Unit,
     onUpdateSet: (SetEntity) -> Unit,
     onDeleteSet: (SetEntity) -> Unit,
+    onStartRest: () -> Unit,
     onNote: (String?) -> Unit,
     imeActions: KeyboardActions,
     onCardInViewport: (LayoutCoordinates) -> Unit = {},
@@ -908,6 +912,7 @@ private fun ExerciseBlock(
                             defaultBarKg = defaultBarKg,
                             onChange = onUpdateSet,
                             onDelete = { onDeleteSet(set) },
+                            onStartRest = onStartRest,
                             imeActions = imeActions,
                             onPositioned = { onSetInViewport(index + 1, it) },
                         )
@@ -1062,6 +1067,7 @@ private fun SetEditor(
     defaultBarKg: Double,
     onChange: (SetEntity) -> Unit,
     onDelete: () -> Unit,
+    onStartRest: () -> Unit,
     imeActions: KeyboardActions,
     onPositioned: (LayoutCoordinates) -> Unit = {},
 ) {
@@ -1085,6 +1091,12 @@ private fun SetEditor(
                 softWrap = false,
                 modifier = Modifier.weight(1f),
             )
+            TextButton(
+                onClick = onStartRest,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text("Отдых")
+            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Outlined.Close, contentDescription = "Удалить подход")
             }

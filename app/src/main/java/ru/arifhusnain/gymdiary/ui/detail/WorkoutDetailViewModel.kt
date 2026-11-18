@@ -15,7 +15,6 @@ import kotlinx.coroutines.launch
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
-import ru.arifhusnain.gymdiary.domain.RestSets
 
 data class RestTimerUiState(
     val active: Boolean = false,
@@ -54,7 +53,6 @@ class WorkoutDetailViewModel(
     )
     val restTimer = _rest.asStateFlow()
 
-    private var restDebounceJob: Job? = null
     private var restTickerJob: Job? = null
     private var restEndsAtElapsed: Long = 0L
     private var restPausedRemainingMs: Long = 0L
@@ -85,17 +83,12 @@ class WorkoutDetailViewModel(
     }
 
     fun updateSet(set: SetEntity) {
-        viewModelScope.launch {
-            repository.updateSet(set)
-            val isSuperset = detail.value
-                ?.exercises
-                ?.find { it.workoutExercise.id == set.workoutExerciseId }
-                ?.workoutExercise
-                ?.isSuperset == true
-            if (RestSets.isReady(set, isSuperset)) {
-                scheduleRestStart()
-            }
-        }
+        viewModelScope.launch { repository.updateSet(set) }
+    }
+
+    /** Manual start from the set row «Отдых» control. */
+    fun startRest() {
+        startRestFromPrefs()
     }
 
     fun deleteSet(set: SetEntity) {
@@ -201,7 +194,6 @@ class WorkoutDetailViewModel(
     }
 
     fun stopRest() {
-        restDebounceJob?.cancel()
         restTickerJob?.cancel()
         _rest.update {
             it.copy(active = false, running = false, remainingMs = 0L, collapsed = false)
@@ -214,14 +206,6 @@ class WorkoutDetailViewModel(
         _rest.update { it.copy(durationSec = next) }
         if (_rest.value.active) {
             startTicker(next * 1000L)
-        }
-    }
-
-    private fun scheduleRestStart() {
-        restDebounceJob?.cancel()
-        restDebounceJob = viewModelScope.launch {
-            delay(REST_DEBOUNCE_MS)
-            startRestFromPrefs()
         }
     }
 
@@ -289,7 +273,4 @@ class WorkoutDetailViewModel(
         }
     }
 
-    companion object {
-        private const val REST_DEBOUNCE_MS = 750L
-    }
 }
