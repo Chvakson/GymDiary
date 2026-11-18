@@ -61,4 +61,25 @@ object Dates {
     }
 
     fun todayEpochDay(): Long = LocalDate.now().toEpochDay()
+
+    /**
+     * Main workout block duration: cool-down first Play minus warm-up last Stop.
+     * Returns null when either timestamp is missing or the interval is not positive.
+     */
+    fun formatMainBlockDuration(
+        warmupEndedAtMillis: Long?,
+        cooldownStartedAtMillis: Long?,
+    ): String? {
+        val start = warmupEndedAtMillis ?: return null
+        val end = cooldownStartedAtMillis ?: return null
+        val ms = end - start
+        if (ms <= 0L) return null
+        val totalMin = ms / 60_000L
+        val hours = totalMin / 60L
+        val minutes = totalMin % 60L
+        return when {
+            hours > 0L -> "$hours ч $minutes мин"
+            else -> "$minutes мин"
+        }
+    }
 }

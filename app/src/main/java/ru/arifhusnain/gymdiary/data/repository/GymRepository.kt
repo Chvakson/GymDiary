@@ -37,6 +37,8 @@ data class WorkoutListItem(
     val templateName: String,
     val displayName: String,
     val status: WorkoutStatus,
+    /** Main-block duration label, or null when warm-up end / cool-down start is missing. */
+    val durationLabel: String? = null,
 )
 
 data class HistoryLine(
@@ -47,7 +49,8 @@ data class HistoryLine(
     val text: String,
     val setLines: List<String>,
     val comment: String? = null,
-    val isCurrentWorkout: Boolean,
+    /** True when this history entry’s calendar date is today (not “open workout”). */
+    val isToday: Boolean,
 )
 
 data class ExerciseCard(
@@ -121,6 +124,10 @@ class GymRepository(private val db: AppDatabase) {
                     templateName = it.templateNameSnapshot,
                     displayName = Notation.displayTemplateName(it.templateNameSnapshot),
                     status = it.status,
+                    durationLabel = Dates.formatMainBlockDuration(
+                        warmupEndedAtMillis = it.warmupLastStopAtMillis,
+                        cooldownStartedAtMillis = it.cooldownFirstPlayAtMillis,
+                    ),
                 )
             }
         }
@@ -959,7 +966,7 @@ class GymRepository(private val db: AppDatabase) {
                 text = setLines.joinToString("\n").ifBlank { "—" },
                 setLines = setLines.ifEmpty { listOf("—") },
                 comment = we.notes?.trim()?.takeIf { it.isNotEmpty() },
-                isCurrentWorkout = we.workoutId == currentWorkoutId,
+                isToday = workout.epochDay == Dates.todayEpochDay(),
             )
         }
     }

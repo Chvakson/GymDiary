@@ -440,7 +440,6 @@ fun WorkoutDetailScreen(
                     ExerciseHeaderRow(
                         name = expandedCard.workoutExercise.nameSnapshot,
                         done = expandedCard.workoutExercise.isDone,
-                        expanded = true,
                         showSummary = false,
                         setLabel = if (stickySetIndex > 0) "Подход $stickySetIndex" else null,
                         onDone = { viewModel.setDone(expandedCard.workoutExercise.id, it) },
@@ -822,7 +821,6 @@ private fun ExerciseBlock(
             ExerciseHeaderRow(
                 name = card.workoutExercise.nameSnapshot,
                 done = card.workoutExercise.isDone,
-                expanded = expanded,
                 showSummary = !expanded,
                 summaryLines = Notation.formatSetLines(card.currentSets),
                 comment = card.workoutExercise.notes,
@@ -879,7 +877,6 @@ private fun ExerciseBlock(
 private fun ExerciseHeaderRow(
     name: String,
     done: Boolean,
-    expanded: Boolean,
     showSummary: Boolean,
     summaryLines: List<String> = emptyList(),
     comment: String? = null,
@@ -973,12 +970,6 @@ private fun ExerciseHeaderRow(
             }
         }
         if (!compact) {
-            IconButton(onClick = onToggleExpand) {
-                Icon(
-                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Свернуть" else "Развернуть",
-                )
-            }
             IconButton(onClick = onHistory) {
                 Icon(Icons.Outlined.History, contentDescription = "Вся история")
             }
@@ -986,13 +977,6 @@ private fun ExerciseHeaderRow(
                 IconButton(onClick = onRemove) {
                     Icon(Icons.Outlined.Delete, contentDescription = "Убрать из тренировки")
                 }
-            }
-        } else {
-            IconButton(onClick = onToggleExpand) {
-                Icon(
-                    Icons.Outlined.ExpandLess,
-                    contentDescription = "Свернуть",
-                )
             }
         }
         if (onAddSet != null) {
@@ -1334,7 +1318,7 @@ private fun HistoryDialog(
                 Column {
                     lines.asReversed().forEach { line ->
                         Text(
-                            "${line.dateLabel}${if (line.isCurrentWorkout) " · сегодня" else ""}",
+                            "${line.dateLabel}${if (line.isToday) " · сегодня" else ""}",
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.padding(top = 8.dp),
                         )

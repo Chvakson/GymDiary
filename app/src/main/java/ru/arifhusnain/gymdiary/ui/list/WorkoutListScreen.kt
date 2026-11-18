@@ -404,11 +404,22 @@ private fun WorkoutCard(
                     item.displayName,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (item.status == WorkoutStatus.DRAFT) {
+                val meta = buildList {
+                    if (item.status == WorkoutStatus.DRAFT) add("не завершена")
+                    item.durationLabel?.let { add(it) }
+                }
+                if (meta.isNotEmpty()) {
                     Text(
-                        "не завершена",
+                        meta.joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (item.status == WorkoutStatus.DRAFT) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
