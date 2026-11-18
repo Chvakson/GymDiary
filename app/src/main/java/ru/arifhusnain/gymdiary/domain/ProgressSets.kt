@@ -92,13 +92,23 @@ object ProgressSets {
 
     private fun workingKgFull(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
-        val main = if (added != null) added else set.weightKg
-        return maxOf(main, set.bWeightKg ?: 0.0)
+        val main = if (added != null) {
+            added
+        } else {
+            Notation.effectiveWeightKg(set.weightKg, set.loadKind, set.barKg)
+        }
+        val bKind = set.bLoadKind ?: LoadKind.MACHINE
+        val b = Notation.effectiveWeightKg(set.bWeightKg ?: 0.0, bKind, set.bBarKg)
+        return maxOf(main, b)
     }
 
     private fun workingKgA(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
-        return if (added != null) added else set.weightKg
+        return if (added != null) {
+            added
+        } else {
+            Notation.effectiveWeightKg(set.weightKg, set.loadKind, set.barKg)
+        }
     }
 
     private fun repsFull(set: SetEntity): Int {
@@ -111,10 +121,16 @@ object ProgressSets {
 
     private fun volumeFull(set: SetEntity): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
-        val mainKg = if (added != null) added else set.weightKg
+        val mainKg = if (added != null) {
+            added
+        } else {
+            Notation.effectiveWeightKg(set.weightKg, set.loadKind, set.barKg)
+        }
         val aReps = set.reps + (set.extraReps ?: 0)
         val bReps = set.bReps ?: 0
-        return mainKg * aReps + (set.bWeightKg ?: 0.0) * bReps
+        val bKind = set.bLoadKind ?: LoadKind.MACHINE
+        val bKg = Notation.effectiveWeightKg(set.bWeightKg ?: 0.0, bKind, set.bBarKg)
+        return mainKg * aReps + bKg * bReps
     }
 
     private fun volumeA(set: SetEntity): Double = workingKgA(set) * repsA(set)

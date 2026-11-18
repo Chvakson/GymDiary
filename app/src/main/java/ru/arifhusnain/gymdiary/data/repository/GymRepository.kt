@@ -475,20 +475,23 @@ class GymRepository(private val db: AppDatabase) {
             }
             setSeedFromPresets(aPreset, bPreset, forSuperset = superset)
         }
+        val aKind = seed?.loadKind ?: LoadKind.MACHINE
+        val bKind = seed?.bLoadKind ?: LoadKind.MACHINE
         val next = SetEntity(
             id = UUID.randomUUID().toString(),
             workoutExerciseId = workoutExerciseId,
             orderIndex = existing.size,
-            weightKg = 0.0,
-            loadKind = seed?.loadKind ?: LoadKind.MACHINE,
+            // Empty set: plates/typed weight start at 0, but a bar still weighs barKg.
+            weightKg = emptySideWeightKg(aKind, seed?.barKg),
+            loadKind = aKind,
             reps = 0,
             extraReps = null,
             addedWeightKg = null,
             note = null,
             barKg = seed?.barKg,
             equipmentId = seed?.equipmentId,
-            bWeightKg = if (superset) 0.0 else null,
-            bLoadKind = if (superset) (seed?.bLoadKind ?: LoadKind.MACHINE) else null,
+            bWeightKg = if (superset) emptySideWeightKg(bKind, seed?.bBarKg) else null,
+            bLoadKind = if (superset) bKind else null,
             bReps = if (superset) 0 else null,
             bBarKg = if (superset) seed?.bBarKg else null,
             bEquipmentId = if (superset) seed?.bEquipmentId else null,
@@ -533,7 +536,7 @@ class GymRepository(private val db: AppDatabase) {
             id = "",
             workoutExerciseId = "",
             orderIndex = 0,
-            weightKg = 0.0,
+            weightKg = aSeed?.weightKg ?: 0.0,
             loadKind = aSeed?.loadKind ?: LoadKind.MACHINE,
             reps = 0,
             extraReps = null,
@@ -541,7 +544,7 @@ class GymRepository(private val db: AppDatabase) {
             note = null,
             barKg = aSeed?.barKg,
             equipmentId = aSeed?.equipmentId,
-            bWeightKg = if (forSuperset) 0.0 else null,
+            bWeightKg = if (forSuperset) (bSeed?.weightKg ?: 0.0) else null,
             bLoadKind = if (forSuperset) (bSeed?.loadKind ?: LoadKind.MACHINE) else null,
             bReps = if (forSuperset) 0 else null,
             bBarKg = if (forSuperset) bSeed?.barKg else null,
@@ -561,7 +564,7 @@ class GymRepository(private val db: AppDatabase) {
             id = "",
             workoutExerciseId = "",
             orderIndex = 0,
-            weightKg = 0.0,
+            weightKg = emptySideWeightKg(loadKind, barKg),
             loadKind = loadKind,
             reps = 0,
             extraReps = null,
@@ -571,6 +574,10 @@ class GymRepository(private val db: AppDatabase) {
             equipmentId = preset.id,
         )
     }
+
+    /** Total working weight for a fresh side: bar alone, otherwise 0 until typed. */
+    private fun emptySideWeightKg(loadKind: LoadKind, barKg: Double?): Double =
+        if (loadKind == LoadKind.BAR) barKg?.takeIf { it > 0.0 } ?: 0.0 else 0.0
 
     suspend fun updateSet(updated: SetEntity) {
         val existing = sets.forWorkoutExercise(updated.workoutExerciseId)

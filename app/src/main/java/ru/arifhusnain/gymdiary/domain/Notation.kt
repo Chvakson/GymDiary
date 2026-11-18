@@ -19,8 +19,9 @@ object Notation {
                 prevAdded = null
                 continue
             }
+            val weight = effectiveWeightKg(set.weightKg, set.loadKind, set.barKg)
             val sameLoad =
-                prevWeight == set.weightKg &&
+                prevWeight == weight &&
                     prevKind == set.loadKind &&
                     prevAdded == set.addedWeightKg
             val reps = formatReps(set.reps, set.extraReps)
@@ -28,10 +29,10 @@ object Notation {
                 parts += reps
             } else {
                 parts += formatFirstOfGroup(
-                    set.weightKg, set.loadKind, set.addedWeightKg, reps,
+                    weight, set.loadKind, set.addedWeightKg, reps,
                 )
             }
-            prevWeight = set.weightKg
+            prevWeight = weight
             prevKind = set.loadKind
             prevAdded = set.addedWeightKg
         }
@@ -50,7 +51,7 @@ object Notation {
     fun formatSetLine(set: SetEntity): String {
         if (set.bReps != null || set.bWeightKg != null) return formatPair(set)
         return formatFirstOfGroup(
-            set.weightKg,
+            effectiveWeightKg(set.weightKg, set.loadKind, set.barKg),
             set.loadKind,
             set.addedWeightKg,
             formatReps(set.reps, set.extraReps),
@@ -59,16 +60,29 @@ object Notation {
 
     private fun formatPair(set: SetEntity): String {
         val a = formatFirstOfGroup(
-            set.weightKg, set.loadKind, set.addedWeightKg,
+            effectiveWeightKg(set.weightKg, set.loadKind, set.barKg),
+            set.loadKind,
+            set.addedWeightKg,
             formatReps(set.reps, set.extraReps),
         )
+        val bKind = set.bLoadKind ?: LoadKind.BAR
         val b = formatFirstOfGroup(
-            set.bWeightKg ?: 0.0,
-            set.bLoadKind ?: LoadKind.BAR,
+            effectiveWeightKg(set.bWeightKg ?: 0.0, bKind, set.bBarKg),
+            bKind,
             null,
             formatReps(set.bReps ?: 0, null),
         )
         return "$a и $b"
+    }
+
+    /**
+     * Working total for display. Older sets could keep bar/equipment selected while
+     * [weightKg] stayed 0; for BAR use at least [barKg].
+     */
+    fun effectiveWeightKg(weightKg: Double, loadKind: LoadKind, barKg: Double?): Double {
+        if (loadKind != LoadKind.BAR) return weightKg
+        val bar = barKg?.takeIf { it > 0.0 } ?: return weightKg
+        return maxOf(weightKg, bar)
     }
 
     private fun formatFirstOfGroup(

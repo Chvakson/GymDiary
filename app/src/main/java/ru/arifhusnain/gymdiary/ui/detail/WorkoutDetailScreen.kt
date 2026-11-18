@@ -1161,6 +1161,12 @@ private fun MovementBlock(
         mutableStateOf(if (typedKg == 0.0) "" else Notation.formatKg(typedKg))
     }
     val liveTyped = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    // Persist bar-alone total when equipment/bar is selected but weightKg was left at 0.
+    LaunchedEffect(setId, side, useBar, selectedBarKg, weightKg, matched?.id) {
+        if (useBar && selectedBarKg > 0.0 && weightKg < selectedBarKg) {
+            onWeightKind(selectedBarKg, LoadKind.BAR, selectedBarKg, matched?.id)
+        }
+    }
     Column {
         if (title != null) {
             Text(
