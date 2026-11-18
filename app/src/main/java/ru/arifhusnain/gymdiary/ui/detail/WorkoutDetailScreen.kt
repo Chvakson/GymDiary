@@ -115,6 +115,8 @@ fun WorkoutDetailScreen(
     val defaultBarKg by viewModel.barWeightKg.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val onlyLogged by viewModel.showCompleted.collectAsStateWithLifecycle()
+    val restTimer by viewModel.restTimer.collectAsStateWithLifecycle()
+    val restAlertEnabled by viewModel.restAlertEnabled.collectAsStateWithLifecycle()
     var historyFor by remember { mutableStateOf<ExerciseCard?>(null) }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var addExerciseOpen by remember { mutableStateOf(false) }
@@ -276,7 +278,11 @@ fun WorkoutDetailScreen(
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
-                        bottom = 16.dp,
+                        bottom = if (restTimer.active) {
+                            if (restTimer.collapsed) 72.dp else 140.dp
+                        } else {
+                            16.dp
+                        },
                         top = 16.dp + filterBarDp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -453,6 +459,18 @@ fun WorkoutDetailScreen(
                     )
                 }
             }
+            RestTimerBar(
+                state = restTimer,
+                alertEnabled = restAlertEnabled,
+                onToggleCollapsed = viewModel::toggleRestCollapsed,
+                onPauseResume = viewModel::pauseResumeRest,
+                onAdjustSec = viewModel::adjustRestSec,
+                onStop = viewModel::stopRest,
+                onPickDurationSec = viewModel::pickRestDurationSec,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(3f),
+            )
         }
     }
 

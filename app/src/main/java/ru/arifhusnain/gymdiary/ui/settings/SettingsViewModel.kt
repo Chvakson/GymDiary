@@ -20,6 +20,7 @@ class SettingsViewModel(
     val defaultId = _defaultId.asStateFlow()
 
     val themeMode = settings.themeMode
+    val restAlertEnabled = settings.restAlertEnabled
 
     private val _saved = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val saved = _saved.asSharedFlow()
@@ -31,6 +32,10 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         settings.setThemeMode(mode)
+    }
+
+    fun setRestAlertEnabled(enabled: Boolean) {
+        settings.setRestAlertEnabled(enabled)
     }
 
     fun setDefault(id: String) {

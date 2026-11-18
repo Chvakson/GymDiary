@@ -25,9 +25,26 @@ class SettingsStore(context: Context) {
     private val _themeMode = MutableStateFlow(readThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
+    private val _restDurationSec = MutableStateFlow(readRestDurationSec())
+    val restDurationSec: StateFlow<Int> = _restDurationSec.asStateFlow()
+
+    private val _restAlertEnabled = MutableStateFlow(prefs.getBoolean(KEY_REST_ALERT, true))
+    val restAlertEnabled: StateFlow<Boolean> = _restAlertEnabled.asStateFlow()
+
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
         _themeMode.value = mode
+    }
+
+    fun setRestDurationSec(sec: Int) {
+        val next = sec.coerceIn(5, 60 * 30)
+        prefs.edit().putInt(KEY_REST_DURATION_SEC, next).apply()
+        _restDurationSec.value = next
+    }
+
+    fun setRestAlertEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REST_ALERT, enabled).apply()
+        _restAlertEnabled.value = enabled
     }
 
     /** Per-workout «Показать выполненные» filter. Default: hide completed (false). */
@@ -131,13 +148,19 @@ class SettingsStore(context: Context) {
         return runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
     }
 
+    private fun readRestDurationSec(): Int =
+        prefs.getInt(KEY_REST_DURATION_SEC, DEFAULT_REST_DURATION_SEC).coerceIn(5, 60 * 30)
+
     companion object {
         const val DEFAULT_BAR_KG = 20f
+        const val DEFAULT_REST_DURATION_SEC = 90
         private const val PREFS = "gymdiary_settings"
         private const val KEY_BAR_KG = "bar_weight_kg"
         private const val KEY_BARS = "bar_presets"
         private const val KEY_DEFAULT_BAR = "default_bar_id"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_REST_DURATION_SEC = "rest_duration_sec"
+        private const val KEY_REST_ALERT = "rest_alert_enabled"
 
         fun defaultEquipment(): List<EquipmentPreset> = listOf(
             EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR),

@@ -38,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -82,6 +83,7 @@ fun SettingsScreen(
     val drafts by viewModel.drafts.collectAsStateWithLifecycle()
     val defaultId by viewModel.defaultId.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val restAlertEnabled by viewModel.restAlertEnabled.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -145,6 +147,30 @@ fun SettingsScreen(
                         ThemeChip("Тёмная", themeMode == ThemeMode.DARK) {
                             viewModel.setThemeMode(ThemeMode.DARK)
                         }
+                    }
+                }
+
+                SettingsSection(title = "Отдых", initiallyExpanded = true) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Звук и вибрация",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "Сигнал по окончании таймера отдыха между подходами",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = restAlertEnabled,
+                            onCheckedChange = viewModel::setRestAlertEnabled,
+                        )
                     }
                 }
 
