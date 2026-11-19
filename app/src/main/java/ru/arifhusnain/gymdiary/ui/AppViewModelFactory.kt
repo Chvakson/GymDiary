@@ -33,7 +33,7 @@ class AppViewModelFactory(
             modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
                 SettingsViewModel(settings ?: error("settings")) as T
             modelClass.isAssignableFrom(ProgressViewModel::class.java) ->
-                ProgressViewModel(repository) as T
+                ProgressViewModel(repository, settings ?: error("settings")) as T
             modelClass.isAssignableFrom(ExercisesViewModel::class.java) ->
                 ExercisesViewModel(repository, settings ?: error("settings")) as T
             else -> error("Unknown ViewModel ${modelClass.simpleName}")

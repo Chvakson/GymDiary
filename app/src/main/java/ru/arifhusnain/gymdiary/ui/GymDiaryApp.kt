@@ -112,7 +112,7 @@ fun GymDiaryApp() {
             }
             composable(ROUTE_PROGRESS) {
                 val vm: ProgressViewModel = viewModel(
-                    factory = AppViewModelFactory(repo),
+                    factory = AppViewModelFactory(repo, settings = settings),
                 )
                 ProgressScreen(
                     viewModel = vm,

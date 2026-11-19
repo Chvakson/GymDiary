@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,6 +146,12 @@ fun ProgressScreen(
                             }
                             var expandedGroup by rememberSaveable {
                                 mutableStateOf(selectedGroup?.name)
+                            }
+                            LaunchedEffect(selectedGroup?.name) {
+                                val groupName = selectedGroup?.name ?: return@LaunchedEffect
+                                if (expandedGroup == null) {
+                                    expandedGroup = groupName
+                                }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 tabs.forEach { group ->

@@ -57,6 +57,14 @@ class SettingsStore(context: Context) {
 
     private fun showCompletedKey(workoutId: String): String = "show_completed_$workoutId"
 
+    /** Last exercise opened on Progress / stats. Survives reopen. */
+    fun progressSelectedExerciseId(): String? =
+        prefs.getString(KEY_PROGRESS_EXERCISE, null)?.takeIf { it.isNotBlank() }
+
+    fun setProgressSelectedExerciseId(id: String?) {
+        prefs.edit().putString(KEY_PROGRESS_EXERCISE, id?.takeIf { it.isNotBlank() }).apply()
+    }
+
     fun currentBar(): EquipmentPreset {
         val list = _equipment.value
         val bars = list.filter { it.kind == EquipmentKind.BAR }
@@ -161,6 +169,7 @@ class SettingsStore(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_REST_DURATION_SEC = "rest_duration_sec"
         private const val KEY_REST_ALERT = "rest_alert_enabled"
+        private const val KEY_PROGRESS_EXERCISE = "progress_selected_exercise_id"
 
         fun defaultEquipment(): List<EquipmentPreset> = listOf(
             EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR),

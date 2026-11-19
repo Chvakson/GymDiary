@@ -11,10 +11,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.repository.ProgressSnapshot
+import ru.arifhusnain.gymdiary.data.settings.SettingsStore
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProgressViewModel(
     repository: GymRepository,
+    private val settings: SettingsStore,
 ) : ViewModel() {
     val snapshot = repository.observeProgress().stateIn(
         viewModelScope,
@@ -22,7 +24,7 @@ class ProgressViewModel(
         ProgressSnapshot(0, 0, emptyList()),
     )
 
-    private val selectedId = MutableStateFlow<String?>(null)
+    private val selectedId = MutableStateFlow(settings.progressSelectedExerciseId())
 
     val selectedExerciseId = combine(snapshot, selectedId) { snap, id ->
         id?.takeIf { chosen -> snap.exercises.any { it.id == chosen } }
@@ -36,5 +38,6 @@ class ProgressViewModel(
 
     fun selectExercise(id: String) {
         selectedId.value = id
+        settings.setProgressSelectedExerciseId(id)
     }
 }

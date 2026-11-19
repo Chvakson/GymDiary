@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -234,9 +233,6 @@ fun TemplateEditScreen(
                         index = index,
                         row = row,
                         onLongPress = { reorderMode = true },
-                        onChangeGroup = { group ->
-                            viewModel.updateDraft(row.copy(muscleGroup = group.name))
-                        },
                         onChangeTitle = { title -> viewModel.setSupersetTitle(row.id, title) },
                         onPickExercise = { picker = PickerTarget.ChangeSingle(row.id) },
                         onPickPartA = { picker = PickerTarget.ChangePartA(row.id) },
@@ -358,20 +354,17 @@ private fun TemplateExerciseEditor(
     index: Int,
     row: TemplateExerciseEntity,
     onLongPress: () -> Unit,
-    onChangeGroup: (MuscleGroup) -> Unit,
     onChangeTitle: (String) -> Unit,
     onPickExercise: () -> Unit,
     onPickPartA: () -> Unit,
     onPickPartB: () -> Unit,
 ) {
     var title by remember(row.id, row.nameSnapshot) { mutableStateOf(row.nameSnapshot) }
-    val selectedGroup = MuscleGroups.resolve(row.muscleGroup, row.nameSnapshot)
     val kindLabel = if (row.isSuperset) "Суперсет" else "Упражнение"
-    val subtitle = if (row.isSuperset) {
-        TemplateEditViewModel.autoSupersetTitle(row.partA.orEmpty(), row.partB.orEmpty())
-    } else {
-        row.nameSnapshot.ifBlank { "Без названия" }
-    }
+    val partsTitle = TemplateEditViewModel.autoSupersetTitle(
+        row.partA.orEmpty(),
+        row.partB.orEmpty(),
+    )
     val border = if (row.isSuperset) {
         BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
     } else {
@@ -394,37 +387,33 @@ private fun TemplateExerciseEditor(
             Modifier.padding(horizontal = CompactCardPaddingH, vertical = CompactCardPaddingV),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        onClick = {},
-                        onLongClick = onLongPress,
-                    ),
-            ) {
-                Text(
-                    "${index + 1}. $kindLabel",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (row.isSuperset) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-
             if (row.isSuperset) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = onLongPress,
+                        ),
+                ) {
+                    Text(
+                        "${index + 1}. $kindLabel",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        partsTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
                 CompactOutlinedTextField(
                     value = title,
                     onValueChange = {
@@ -435,21 +424,6 @@ private fun TemplateExerciseEditor(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "Группа",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    MuscleGroupDropdown(
-                        selected = selectedGroup,
-                        onSelect = onChangeGroup,
-                        modifier = Modifier.width(140.dp),
-                    )
-                }
                 Text(
                     "Части из каталога",
                     style = MaterialTheme.typography.labelMedium,
@@ -466,24 +440,26 @@ private fun TemplateExerciseEditor(
                     onClick = onPickPartB,
                 )
             } else {
-                CatalogPickButton(
-                    label = "Упражнение из каталога",
-                    value = row.nameSnapshot,
-                    onClick = onPickExercise,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Single exercise: container title would only repeat the pick — flatten.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = onLongPress,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        "Группа",
-                        style = MaterialTheme.typography.labelMedium,
+                        "${index + 1}. $kindLabel",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    MuscleGroupDropdown(
-                        selected = selectedGroup,
-                        onSelect = onChangeGroup,
-                        modifier = Modifier.width(140.dp),
+                    CatalogPickButton(
+                        label = "Из каталога",
+                        value = row.nameSnapshot,
+                        onClick = onPickExercise,
                     )
                 }
             }
