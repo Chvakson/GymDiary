@@ -201,6 +201,7 @@ fun ProgressScreen(
                                     secondaryValues = series.map { it.totalReps.toFloat() },
                                     labels = series.map { it.dateLabel },
                                     epochDays = series.map { it.epochDay },
+                                    volumeValues = series.map { it.volumeKg.toFloat() },
                                     primaryColor = weightLine,
                                     secondaryColor = repsLine,
                                     primaryPointColor = WeightPointEmerald,

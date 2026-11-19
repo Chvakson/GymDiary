@@ -20,24 +20,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
+import ru.arifhusnain.gymdiary.ui.AddFab
+import ru.arifhusnain.gymdiary.ui.AddFabPosition
 import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
 import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FabPosition
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -110,15 +107,12 @@ fun WorkoutListScreen(
                 TopAppBar(title = { Text("Тренировки") })
             }
         },
-        floatingActionButtonPosition = FabPosition.Center,
+        floatingActionButtonPosition = AddFabPosition,
         floatingActionButton = {
-            FloatingActionButton(
+            AddFab(
                 onClick = { showPicker = true },
-                shape = CircleShape,
-                modifier = Modifier.size(56.dp),
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = "Новая тренировка")
-            }
+                contentDescription = "Новая тренировка",
+            )
         },
     ) { padding ->
         if (workouts.isEmpty()) {
@@ -180,8 +174,8 @@ fun WorkoutListScreen(
                             scope.launch { listState.animateScrollToItem(0) }
                         },
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 16.dp),
+                            .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = 16.dp),
                     )
                 }
             }

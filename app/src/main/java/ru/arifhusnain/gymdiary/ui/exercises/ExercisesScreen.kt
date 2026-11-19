@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Search
@@ -22,10 +21,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import ru.arifhusnain.gymdiary.ui.AddFab
+import ru.arifhusnain.gymdiary.ui.AddFabPosition
 import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
 import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
 import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
@@ -95,10 +95,12 @@ fun ExercisesScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButtonPosition = AddFabPosition,
         floatingActionButton = {
-            FloatingActionButton(onClick = { editor = EditorState.Create }) {
-                Icon(Icons.Outlined.Add, contentDescription = "Добавить")
-            }
+            AddFab(
+                onClick = { editor = EditorState.Create },
+                contentDescription = "Добавить",
+            )
         },
     ) { padding ->
         Column(

@@ -9,19 +9,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import ru.arifhusnain.gymdiary.ui.AddFab
+import ru.arifhusnain.gymdiary.ui.AddFabPosition
 import ru.arifhusnain.gymdiary.ui.CompactCardPadding
 import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -58,14 +54,12 @@ fun TemplatesScreen(
                 TopAppBar(title = { Text("Шаблоны") })
             }
         },
+        floatingActionButtonPosition = AddFabPosition,
         floatingActionButton = {
-            FloatingActionButton(
+            AddFab(
                 onClick = { createOpen = true },
-                shape = CircleShape,
-                modifier = Modifier.size(56.dp),
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = "Новый шаблон")
-            }
+                contentDescription = "Новый шаблон",
+            )
         },
     ) { padding ->
         LazyColumn(

@@ -241,9 +241,12 @@ fun LineChart(
     }
 }
 
+private val VolumeFillPurple = Color(0xFF7C3AED).copy(alpha = 0.33f)
+
 /**
  * One chart, two Y-axes: [primaryValues] (left, e.g. weight) and
- * [secondaryValues] (right, e.g. reps). Same timed X as [LineChart].
+ * [secondaryValues] (right, e.g. reps). Optional [volumeValues] drawn as a
+ * purple filled area behind the lines (peaks → baseline). Same timed X as [LineChart].
  */
 @Composable
 fun DualLineChart(
@@ -252,10 +255,12 @@ fun DualLineChart(
     labels: List<String>,
     modifier: Modifier = Modifier,
     epochDays: List<Long> = emptyList(),
+    volumeValues: List<Float> = emptyList(),
     primaryColor: Color = MaterialTheme.colorScheme.primary,
     secondaryColor: Color = Color(0xFF1E3A8A),
     primaryPointColor: Color = MaterialTheme.colorScheme.tertiary,
     secondaryPointColor: Color = Color(0xFF3B82F6),
+    volumeFillColor: Color = VolumeFillPurple,
     selectedIndex: Int? = null,
     onPointClick: ((Int) -> Unit)? = null,
 ) {
@@ -270,6 +275,9 @@ fun DualLineChart(
     val count = minOf(primaryValues.size, secondaryValues.size)
     val days = remember(count, epochDays) {
         if (epochDays.size == count) epochDays else emptyList()
+    }
+    val volumes = remember(count, volumeValues) {
+        if (volumeValues.size == count) volumeValues else emptyList()
     }
     Box(
         modifier
@@ -306,6 +314,7 @@ fun DualLineChart(
             val top = 12.dp.toPx()
             val chartW = size.width - left - right
             val chartH = size.height - bottomPad - top
+            val baselineY = top + chartH
             val pMin = primaryValues.take(count).min()
             val pMax = primaryValues.take(count).max().coerceAtLeast(pMin + 1f)
             val sMin = secondaryValues.take(count).min()
@@ -337,6 +346,34 @@ fun DualLineChart(
                 end = Offset(left + chartW, top + chartH),
                 strokeWidth = 1.dp.toPx(),
             )
+            // Volume area behind lines: peaks → baseline, ~33% purple.
+            if (volumes.isNotEmpty()) {
+                val vMax = volumes.max().coerceAtLeast(1f)
+                fun yVolume(v: Float): Float {
+                    val t = (v / vMax).coerceIn(0f, 1f)
+                    return top + chartH * (1f - t)
+                }
+                if (count == 1) {
+                    val x = xAt(0)
+                    val y = yVolume(volumes[0])
+                    val half = 10.dp.toPx()
+                    drawRect(
+                        color = volumeFillColor,
+                        topLeft = Offset(x - half, y),
+                        size = Size(half * 2f, (baselineY - y).coerceAtLeast(0f)),
+                    )
+                } else {
+                    val area = Path()
+                    for (i in 0 until count) {
+                        val p = Offset(xAt(i), yVolume(volumes[i]))
+                        if (i == 0) area.moveTo(p.x, p.y) else area.lineTo(p.x, p.y)
+                    }
+                    area.lineTo(xAt(count - 1), baselineY)
+                    area.lineTo(xAt(0), baselineY)
+                    area.close()
+                    drawPath(area, color = volumeFillColor)
+                }
+            }
             val pMaxLayout = measurer.measure(pMax.toInt().toString(), primaryLabelStyle)
             val pMinLayout = measurer.measure(pMin.toInt().toString(), primaryLabelStyle)
             drawText(pMaxLayout, topLeft = Offset(0f, top - 4.dp.toPx()))
