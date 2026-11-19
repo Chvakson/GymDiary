@@ -241,7 +241,8 @@ fun LineChart(
     }
 }
 
-private val VolumeFillPurple = Color(0xFF7C3AED).copy(alpha = 0.33f)
+/** Purple volume area behind Progress chart lines (~33% alpha). */
+val ProgressVolumeFillPurple = Color(0xFF7C3AED).copy(alpha = 0.33f)
 
 /**
  * One chart, two Y-axes: [primaryValues] (left, e.g. weight) and
@@ -260,7 +261,7 @@ fun DualLineChart(
     secondaryColor: Color = Color(0xFF1E3A8A),
     primaryPointColor: Color = MaterialTheme.colorScheme.tertiary,
     secondaryPointColor: Color = Color(0xFF3B82F6),
-    volumeFillColor: Color = VolumeFillPurple,
+    volumeFillColor: Color = ProgressVolumeFillPurple,
     selectedIndex: Int? = null,
     onPointClick: ((Int) -> Unit)? = null,
 ) {

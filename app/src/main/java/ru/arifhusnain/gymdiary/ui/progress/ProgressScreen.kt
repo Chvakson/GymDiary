@@ -1,6 +1,8 @@
 package ru.arifhusnain.gymdiary.ui.progress
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -186,15 +189,20 @@ fun ProgressScreen(
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                             } else {
-                                Row(
+                                FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     ChartLegendSwatch(color = weightLine, label = "Вес, кг")
                                     ChartLegendSwatch(color = repsLine, label = "Повторы")
+                                    ChartLegendSwatch(
+                                        color = ProgressVolumeFillPurple,
+                                        label = "Объём",
+                                        fill = true,
+                                    )
                                 }
                                 DualLineChart(
                                     primaryValues = series.map { it.maxKg.toFloat() },
@@ -206,31 +214,19 @@ fun ProgressScreen(
                                     secondaryColor = repsLine,
                                     primaryPointColor = WeightPointEmerald,
                                     secondaryPointColor = RepsPointBlue,
+                                    volumeFillColor = ProgressVolumeFillPurple,
                                     selectedIndex = selectedIndex,
                                     onPointClick = { index ->
                                         selectedPoint = series[index]
                                     },
                                 )
-                                val last = series.last()
-                                val first = series.first()
-                                val deltaKg = last.maxKg - first.maxKg
-                                val deltaReps = last.totalReps - first.totalReps
-                                val kgText = when {
-                                    series.size < 2 -> "одна точка"
-                                    deltaKg > 0 -> "+${Notation.formatKg(deltaKg)} кг"
-                                    deltaKg < 0 -> "${Notation.formatKg(deltaKg)} кг"
-                                    else -> "вес без изменения"
-                                }
-                                val repsText = when {
-                                    series.size < 2 -> ""
-                                    deltaReps > 0 -> " · +$deltaReps повт."
-                                    deltaReps < 0 -> " · $deltaReps повт."
-                                    else -> " · повторы без изменения"
-                                }
-                                Text(
-                                    "Сейчас ${Notation.formatKg(last.maxKg)} кг, ${last.totalReps} повт. · $kgText$repsText",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(top = 8.dp),
+                                ProgressSnapshotCard(
+                                    last = series.last(),
+                                    first = series.first(),
+                                    hasTrend = series.size >= 2,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp),
                                 )
                             }
                         }
@@ -378,13 +374,204 @@ private val RepsLineDarkBlue = Color(0xFF1E3A8A)
 private val RepsPointBlue = Color(0xFF3B82F6)
 
 @Composable
-private fun ChartLegendSwatch(color: Color, label: String) {
+private fun ProgressSnapshotCard(
+    last: ProgressPoint,
+    first: ProgressPoint,
+    hasTrend: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val deltaKg = last.maxKg - first.maxKg
+    val deltaReps = last.totalReps - first.totalReps
+    val deltaVolume = last.volumeKg - first.volumeKg
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, outline),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "Сейчас",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SnapshotMetric(
+                    label = "кг",
+                    value = if (last.maxKg <= 0.0) "свой вес" else Notation.formatKg(last.maxKg),
+                    modifier = Modifier.weight(1f),
+                )
+                SnapshotMetric(
+                    label = "подходы",
+                    value = last.setCount.toString(),
+                    modifier = Modifier.weight(1f),
+                )
+                SnapshotMetric(
+                    label = "объём",
+                    value = Notation.formatKg(last.volumeKg),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            HorizontalDivider(color = outline.copy(alpha = 0.85f))
+            Text(
+                "Прирост",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SnapshotDelta(
+                    label = "кг",
+                    value = if (!hasTrend) {
+                        "—"
+                    } else {
+                        formatSignedKg(deltaKg)
+                    },
+                    positive = hasTrend && deltaKg > 0,
+                    negative = hasTrend && deltaKg < 0,
+                    modifier = Modifier.weight(1f),
+                )
+                SnapshotDelta(
+                    label = "повторы",
+                    value = if (!hasTrend) {
+                        "—"
+                    } else {
+                        formatSignedInt(deltaReps)
+                    },
+                    positive = hasTrend && deltaReps > 0,
+                    negative = hasTrend && deltaReps < 0,
+                    modifier = Modifier.weight(1f),
+                )
+                SnapshotDelta(
+                    label = "объём",
+                    value = if (!hasTrend) {
+                        "—"
+                    } else {
+                        formatSignedKg(deltaVolume)
+                    },
+                    positive = hasTrend && deltaVolume > 0,
+                    negative = hasTrend && deltaVolume < 0,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnapshotMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SnapshotDelta(
+    label: String,
+    value: String,
+    positive: Boolean,
+    negative: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val tint = when {
+        positive -> WeightLineEmerald
+        negative -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChartLegendSwatch(
+    color: Color,
+    label: String,
+    fill: Boolean = false,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(10.dp)
-                .background(color, CircleShape),
-        )
+        if (fill) {
+            Box(
+                Modifier
+                    .size(width = 14.dp, height = 10.dp)
+                    .background(color, RoundedCornerShape(3.dp))
+                    .border(
+                        BorderStroke(1.dp, color.copy(alpha = 1f)),
+                        RoundedCornerShape(3.dp),
+                    ),
+            )
+        } else {
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .background(color, CircleShape),
+            )
+        }
         Spacer(Modifier.width(6.dp))
         Text(
             label,
@@ -394,6 +581,17 @@ private fun ChartLegendSwatch(color: Color, label: String) {
             softWrap = false,
         )
     }
+}
+
+private fun formatSignedKg(delta: Double): String = when {
+    delta > 0 -> "+${Notation.formatKg(delta)}"
+    delta < 0 -> Notation.formatKg(delta)
+    else -> "0"
+}
+
+private fun formatSignedInt(delta: Int): String = when {
+    delta > 0 -> "+$delta"
+    else -> delta.toString()
 }
 
 private fun formatKgLine(kg: Double): String =
