@@ -6,10 +6,11 @@ import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 
 class Converters {
     @TypeConverter
-    fun loadKindToString(value: LoadKind): String = value.name
+    fun loadKindToString(value: LoadKind?): String? = value?.name
 
     @TypeConverter
-    fun stringToLoadKind(value: String): LoadKind = LoadKind.valueOf(value)
+    fun stringToLoadKind(value: String?): LoadKind? =
+        value?.let { runCatching { LoadKind.valueOf(it) }.getOrNull() }
 
     @TypeConverter
     fun statusToString(value: WorkoutStatus): String = value.name

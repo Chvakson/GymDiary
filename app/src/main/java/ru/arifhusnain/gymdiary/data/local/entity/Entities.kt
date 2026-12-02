@@ -11,6 +11,10 @@ import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 data class ExerciseEntity(
     @PrimaryKey val id: String,
     val name: String,
+    /** [ru.arifhusnain.gymdiary.domain.MuscleGroup] name, or null = unknown / heuristic. */
+    val muscleGroup: String? = null,
+    /** Optional default equipment preset id from settings catalog. */
+    val defaultEquipmentId: String? = null,
 )
 
 @Entity(tableName = "templates")
@@ -45,6 +49,10 @@ data class TemplateExerciseEntity(
     val exerciseId: String,
     val nameSnapshot: String,
     val orderIndex: Int,
+    val isSuperset: Boolean = false,
+    val partA: String? = null,
+    val partB: String? = null,
+    val muscleGroup: String? = null,
 )
 
 @Entity(
@@ -54,7 +62,7 @@ data class TemplateExerciseEntity(
             entity = TemplateEntity::class,
             parentColumns = ["id"],
             childColumns = ["templateId"],
-            onDelete = ForeignKey.RESTRICT,
+            onDelete = ForeignKey.SET_NULL,
         ),
     ],
     indices = [Index("templateId"), Index("epochDay")],
@@ -62,12 +70,28 @@ data class TemplateExerciseEntity(
 data class WorkoutEntity(
     @PrimaryKey val id: String,
     val epochDay: Long,
-    val templateId: String,
+    val templateId: String?,
     val templateNameSnapshot: String,
     val status: WorkoutStatus,
     val notes: String?,
     val startedAtMillis: Long,
     val finishedAtMillis: Long?,
+    /** Free-form warm-up note for this workout. */
+    val warmupNote: String? = null,
+    /** Free-form cool-down note for this workout. */
+    val cooldownNote: String? = null,
+    /** Accumulated warm-up timer (paused or last stop), milliseconds. */
+    val warmupElapsedMs: Long = 0L,
+    /** Accumulated cool-down timer (paused or last stop), milliseconds. */
+    val cooldownElapsedMs: Long = 0L,
+    /** Wall-clock millis of the first warm-up Play press (null = never started). */
+    val warmupFirstPlayAtMillis: Long? = null,
+    /** Wall-clock millis of the last warm-up Stop press. */
+    val warmupLastStopAtMillis: Long? = null,
+    /** Wall-clock millis of the first cool-down Play press (null = never started). */
+    val cooldownFirstPlayAtMillis: Long? = null,
+    /** Wall-clock millis of the last cool-down Stop press. */
+    val cooldownLastStopAtMillis: Long? = null,
 )
 
 @Entity(
@@ -96,6 +120,10 @@ data class WorkoutExerciseEntity(
     val orderIndex: Int,
     val isDone: Boolean,
     val notes: String?,
+    val isSuperset: Boolean = false,
+    val partA: String? = null,
+    val partB: String? = null,
+    val muscleGroup: String? = null,
 )
 
 @Entity(
@@ -120,4 +148,11 @@ data class SetEntity(
     val extraReps: Int?,
     val addedWeightKg: Double?,
     val note: String?,
+    val barKg: Double? = null,
+    val equipmentId: String? = null,
+    val bWeightKg: Double? = null,
+    val bLoadKind: LoadKind? = null,
+    val bReps: Int? = null,
+    val bBarKg: Double? = null,
+    val bEquipmentId: String? = null,
 )

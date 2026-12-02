@@ -19,14 +19,57 @@ interface ExerciseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(items: List<ExerciseEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(item: ExerciseEntity): Long
+
+    /** True upsert without DELETE — safe under workout_exercises RESTRICT FK. */
+    @Query(
+        """
+        INSERT INTO exercises (id, name, muscleGroup, defaultEquipmentId)
+        VALUES (:id, :name, :muscleGroup, :defaultEquipmentId)
+        ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            muscleGroup = excluded.muscleGroup,
+            defaultEquipmentId = COALESCE(
+                excluded.defaultEquipmentId,
+                exercises.defaultEquipmentId
+            )
+        """,
+    )
+    suspend fun upsertPreserveFk(
+        id: String,
+        name: String,
+        muscleGroup: String?,
+        defaultEquipmentId: String? = null,
+    )
+
+    @Transaction
+    suspend fun upsertAllPreserveFk(items: List<ExerciseEntity>) {
+        items.forEach {
+            upsertPreserveFk(it.id, it.name, it.muscleGroup, it.defaultEquipmentId)
+        }
+    }
+
     @Query("SELECT * FROM exercises WHERE id = :id")
     suspend fun get(id: String): ExerciseEntity?
+
+    @Query("SELECT * FROM exercises WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun findByName(name: String): ExerciseEntity?
 
     @Update
     suspend fun update(item: ExerciseEntity)
 
     @Query("SELECT * FROM exercises")
     suspend fun getAll(): List<ExerciseEntity>
+
+    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<ExerciseEntity>>
+
+    @Query("DELETE FROM exercises WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM exercises")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -45,6 +88,24 @@ interface TemplateDao {
 
     @Query("SELECT COUNT(*) FROM templates")
     suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: TemplateEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<TemplateEntity>)
+
+    @Update
+    suspend fun update(item: TemplateEntity)
+
+    @Query("SELECT MAX(sortOrder) FROM templates")
+    suspend fun maxSortOrder(): Int?
+
+    @Query("DELETE FROM templates WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM templates")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -65,8 +126,38 @@ interface TemplateExerciseDao {
     @Update
     suspend fun update(item: TemplateExerciseEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<TemplateExerciseEntity>)
+
+    @Query("DELETE FROM template_exercises WHERE templateId = :templateId")
+    suspend fun deleteForTemplate(templateId: String)
+
     @Query("DELETE FROM template_exercises")
     suspend fun deleteAll()
+
+    @Query("SELECT * FROM template_exercises")
+    suspend fun getAll(): List<TemplateExerciseEntity>
+
+    @Query("SELECT COUNT(*) FROM template_exercises WHERE exerciseId = :exerciseId")
+    suspend fun countByExercise(exerciseId: String): Int
+
+    @Query(
+        """
+        SELECT * FROM template_exercises
+        WHERE exerciseId = :exerciseId AND isSuperset = 1
+        LIMIT 1
+        """,
+    )
+    suspend fun findSupersetByExerciseId(exerciseId: String): TemplateExerciseEntity?
+
+    @Query(
+        """
+        UPDATE template_exercises
+        SET nameSnapshot = :name, muscleGroup = :muscleGroup
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun syncExerciseMeta(exerciseId: String, name: String, muscleGroup: String?)
 }
 
 @Dao
@@ -74,11 +165,20 @@ interface WorkoutDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: WorkoutEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<WorkoutEntity>)
+
     @Update
     suspend fun update(item: WorkoutEntity)
 
     @Query("SELECT * FROM workouts ORDER BY epochDay DESC, startedAtMillis DESC")
     fun observeAll(): Flow<List<WorkoutEntity>>
+
+    @Query("SELECT * FROM workouts")
+    suspend fun getAll(): List<WorkoutEntity>
+
+    @Query("DELETE FROM workouts")
+    suspend fun deleteAll()
 
     @Query("SELECT * FROM workouts WHERE id = :id")
     fun observe(id: String): Flow<WorkoutEntity?>
@@ -94,6 +194,18 @@ interface WorkoutDao {
 
     @Query("SELECT * FROM workouts WHERE epochDay = :epochDay AND templateId = :templateId LIMIT 1")
     suspend fun getByDateAndTemplate(epochDay: Long, templateId: String): WorkoutEntity?
+
+    @Query("UPDATE workouts SET templateId = NULL WHERE templateId = :templateId")
+    suspend fun unlinkTemplate(templateId: String)
+
+    @Query(
+        """
+        SELECT * FROM workouts
+        WHERE epochDay BETWEEN :fromDay AND :toDay
+        ORDER BY epochDay ASC, startedAtMillis ASC
+        """,
+    )
+    suspend fun getInPeriod(fromDay: Long, toDay: Long): List<WorkoutEntity>
 }
 
 @Dao
@@ -112,6 +224,15 @@ interface WorkoutExerciseDao {
     @Query("SELECT * FROM workout_exercises")
     fun observeAll(): Flow<List<WorkoutExerciseEntity>>
 
+    @Query("SELECT * FROM workout_exercises")
+    suspend fun getAll(): List<WorkoutExerciseEntity>
+
+    @Query("DELETE FROM workout_exercises")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM workout_exercises WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query(
         "SELECT * FROM workout_exercises WHERE workoutId = :workoutId ORDER BY orderIndex",
     )
@@ -119,6 +240,56 @@ interface WorkoutExerciseDao {
 
     @Query("SELECT * FROM workout_exercises WHERE id = :id")
     suspend fun get(id: String): WorkoutExerciseEntity?
+
+    @Query(
+        """
+        SELECT * FROM workout_exercises
+        WHERE exerciseId = :exerciseId AND isSuperset = 1
+        LIMIT 1
+        """,
+    )
+    suspend fun findSupersetByExerciseId(exerciseId: String): WorkoutExerciseEntity?
+
+    @Query(
+        "SELECT * FROM workout_exercises WHERE workoutId IN (:workoutIds) ORDER BY orderIndex",
+    )
+    suspend fun forWorkouts(workoutIds: List<String>): List<WorkoutExerciseEntity>
+
+    @Query(
+        """
+        UPDATE workout_exercises
+        SET isSuperset = :isSuperset, partA = :partA, partB = :partB, nameSnapshot = :name
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun applySuperset(
+        exerciseId: String,
+        isSuperset: Boolean,
+        partA: String?,
+        partB: String?,
+        name: String,
+    )
+
+    @Query(
+        """
+        UPDATE workout_exercises
+        SET muscleGroup = :muscleGroup
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun updateMuscleGroupForExercise(exerciseId: String, muscleGroup: String?)
+
+    @Query("SELECT COUNT(*) FROM workout_exercises WHERE exerciseId = :exerciseId")
+    suspend fun countByExercise(exerciseId: String): Int
+
+    @Query(
+        """
+        UPDATE workout_exercises
+        SET nameSnapshot = :name, muscleGroup = :muscleGroup
+        WHERE exerciseId = :exerciseId
+        """,
+    )
+    suspend fun syncExerciseMeta(exerciseId: String, name: String, muscleGroup: String?)
 
     @Query(
         """
@@ -146,6 +317,12 @@ interface SetDao {
 
     @Query("SELECT * FROM sets")
     fun observeAll(): Flow<List<SetEntity>>
+
+    @Query("SELECT * FROM sets")
+    suspend fun getAll(): List<SetEntity>
+
+    @Query("DELETE FROM sets")
+    suspend fun deleteAll()
 
     @Query(
         """
