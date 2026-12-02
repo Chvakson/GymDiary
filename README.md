@@ -35,3 +35,15 @@ Android-дневник тренировок на **Kotlin + Jetpack Compose**. �
 
 ```bash
 ./gradlew :app:assembleDebug
+```
+
+На Linux/macOS сначала может понадобиться `chmod +x gradlew` (в репозитории сейчас есть `gradlew.bat`).
+
+## Структура
+
+```
+app/src/main/java/ru/arifhusnain/gymdiary/
+  ui/          # экраны Compose (дневник, детали, прогресс, настройки)
+  data/        # Room, репозиторий, backup, Excel
+  domain/      # группы мышц, нотация подходов, прогресс
+```
