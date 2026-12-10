@@ -227,7 +227,10 @@ fun ExercisesScreen(
                                             append(" · ")
                                             append(mode.labelRu())
                                             if (
-                                                mode == WeightMode.PER_SIDE &&
+                                                (
+                                                    mode == WeightMode.PER_SIDE ||
+                                                        mode == WeightMode.TOTAL
+                                                    ) &&
                                                 item.doubleForVolume
                                             ) {
                                                 append(" ×2")
@@ -397,7 +400,7 @@ private fun ExerciseEditorDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (weightMode == WeightMode.PER_SIDE) {
+                if (weightMode == WeightMode.PER_SIDE || weightMode == WeightMode.TOTAL) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -409,7 +412,10 @@ private fun ExerciseEditorDialog(
                             onCheckedChange = { doubleForVolume = it },
                         )
                         Text(
-                            "Тоннаж ×2 (две руки/ноги)",
+                            when (weightMode) {
+                                WeightMode.TOTAL -> "Блины на сторону (×2)"
+                                else -> "Тоннаж ×2 (две руки/ноги)"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

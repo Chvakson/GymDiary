@@ -253,7 +253,7 @@ class GymRepository(private val db: AppDatabase) {
         // Combined «A · B» titles are template/workout supersets, not catalog items.
         if (Notation.isCombinedCatalogName(trimmed)) return null
         val id = UUID.randomUUID().toString()
-        val double = weightMode == WeightMode.PER_SIDE && doubleForVolume
+        val double = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume)
         exerciseDao.upsertPreserveFk(
             id = id,
             name = trimmed,
@@ -279,7 +279,7 @@ class GymRepository(private val db: AppDatabase) {
         if (exerciseDao.get(id) == null) return false
         val group = muscleGroup.name
         val eq = defaultEquipmentId?.takeIf { it.isNotBlank() }
-        val double = weightMode == WeightMode.PER_SIDE && doubleForVolume
+        val double = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume)
         // Full replace so clearing default equipment sticks (COALESCE upsert would keep old).
         exerciseDao.update(
             ExerciseEntity(
@@ -1093,7 +1093,7 @@ class GymRepository(private val db: AppDatabase) {
 private fun ExerciseEntity.toWeightProfile(): WeightMath.Profile =
     WeightMath.Profile(
         mode = weightMode,
-        doubleForVolume = weightMode == WeightMode.PER_SIDE && doubleForVolume,
+        doubleForVolume = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume),
     )
 
 private fun ExerciseEntity.toProgressExercise(
@@ -1105,5 +1105,5 @@ private fun ExerciseEntity.toProgressExercise(
         muscleGroup = muscleGroup,
         defaultEquipmentId = defaultEquipmentId,
         weightMode = weightMode,
-        doubleForVolume = weightMode == WeightMode.PER_SIDE && doubleForVolume,
+        doubleForVolume = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume),
     )

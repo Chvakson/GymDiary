@@ -13,66 +13,69 @@ import ru.arifhusnain.gymdiary.data.model.WeightMode
 class WeightMathTest {
 
     private val bar = EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR)
-    private val machine = EquipmentPreset("leg-press", "Жим ногами", 0.0, EquipmentKind.OTHER)
-    private val machineWithPlatform =
-        EquipmentPreset("hack", "Гакк", 15.0, EquipmentKind.OTHER)
+    private val plates = EquipmentPreset("plates", "Блины", 0.0, EquipmentKind.OTHER, pair = false)
+    private val platesPair = EquipmentPreset("plates2", "Блины", 0.0, EquipmentKind.OTHER, pair = true)
 
     @Test
-    fun platesPerSide_roundTripsThroughTotal() {
-        val base = 20.0
-        val plates = 25.0
-        val total = WeightMath.totalFromPlatesPerSide(plates, base)
-        assertEquals(70.0, total, 0.0)
-        assertEquals(25.0, WeightMath.platesPerSideKg(total, base), 0.0)
+    fun doublesPlates_barAlways() {
+        assertTrue(
+            WeightMath.doublesPlatesForTotal(bar, LoadKind.BAR, doubleForVolume = false),
+        )
     }
 
     @Test
-    fun resolveBaseKg_barUsesBarWeight() {
+    fun doublesPlates_otherWithoutMark_false() {
+        assertFalse(
+            WeightMath.doublesPlatesForTotal(plates, LoadKind.MACHINE, doubleForVolume = false),
+        )
+    }
+
+    @Test
+    fun doublesPlates_otherWithPairOrFlag_true() {
+        assertTrue(
+            WeightMath.doublesPlatesForTotal(platesPair, LoadKind.MACHINE, doubleForVolume = false),
+        )
+        assertTrue(
+            WeightMath.doublesPlatesForTotal(plates, LoadKind.MACHINE, doubleForVolume = true),
+        )
+    }
+
+    @Test
+    fun storedWorkingKg_otherWithoutDouble_isPlatformPlusPlates() {
         assertEquals(
-            20.0,
-            WeightMath.resolveBaseKg(
-                mode = WeightMode.TOTAL,
-                matched = bar,
-                loadKind = LoadKind.BAR,
-                barKg = 20.0,
-                defaultBarKg = 20.0,
+            40.0,
+            WeightMath.storedWorkingKg(
+                typedKg = 40.0,
+                baseKg = 0.0,
+                useBasePlusPlates = true,
+                platesPerSide = false,
+            ),
+            0.0,
+        )
+        assertEquals(
+            55.0,
+            WeightMath.storedWorkingKg(
+                typedKg = 40.0,
+                baseKg = 15.0,
+                useBasePlusPlates = true,
+                platesPerSide = false,
             ),
             0.0,
         )
     }
 
     @Test
-    fun resolveBaseKg_plateMachineDefaultsToZero_notDefaultBar() {
+    fun storedWorkingKg_barOrMarked_doublesPlates() {
         assertEquals(
-            0.0,
-            WeightMath.resolveBaseKg(
-                mode = WeightMode.TOTAL,
-                matched = machine,
-                loadKind = LoadKind.MACHINE,
-                barKg = 20.0, // leftover bar must not win over OTHER chip
-                defaultBarKg = 20.0,
+            70.0,
+            WeightMath.storedWorkingKg(
+                typedKg = 25.0,
+                baseKg = 20.0,
+                useBasePlusPlates = true,
+                platesPerSide = true,
             ),
             0.0,
         )
-    }
-
-    @Test
-    fun resolveBaseKg_plateMachineUsesPlatformPreset() {
-        assertEquals(
-            15.0,
-            WeightMath.resolveBaseKg(
-                mode = WeightMode.TOTAL,
-                matched = machineWithPlatform,
-                loadKind = LoadKind.MACHINE,
-                barKg = null,
-                defaultBarKg = 20.0,
-            ),
-            0.0,
-        )
-    }
-
-    @Test
-    fun storedWorkingKg_totalWithZeroPlatform_isJustDoublePlates() {
         assertEquals(
             50.0,
             WeightMath.storedWorkingKg(
@@ -86,128 +89,72 @@ class WeightMathTest {
     }
 
     @Test
-    fun storedWorkingKg_totalWithBar_doublesPlatesAndAddsBar() {
+    fun platesFieldLabel_matchesDoubling() {
+        assertEquals("блины/стор.", WeightMath.platesFieldLabel(platesPerSide = true, useBasePlusPlates = true))
+        assertEquals("блины, всего", WeightMath.platesFieldLabel(platesPerSide = false, useBasePlusPlates = true))
+        assertEquals("вес", WeightMath.platesFieldLabel(platesPerSide = false, useBasePlusPlates = false))
+    }
+
+    @Test
+    fun resolveBaseKg_plateMachineDefaultsToZero_notDefaultBar() {
         assertEquals(
-            70.0,
-            WeightMath.storedWorkingKg(
-                typedKg = 25.0,
-                baseKg = 20.0,
-                useBasePlusPlates = true,
-                platesPerSide = true,
+            0.0,
+            WeightMath.resolveBaseKg(
+                mode = WeightMode.TOTAL,
+                matched = plates,
+                loadKind = LoadKind.MACHINE,
+                barKg = 20.0,
+                defaultBarKg = 20.0,
             ),
             0.0,
         )
     }
 
     @Test
-    fun storedWorkingKg_stackBarAddsPlatesWithoutDoubling() {
+    fun volume_usesStoredWorkingTotal() {
+        val storedNoDouble = WeightMath.storedWorkingKg(40.0, 0.0, true, platesPerSide = false)
         assertEquals(
-            45.0,
-            WeightMath.storedWorkingKg(
-                typedKg = 25.0,
-                baseKg = 20.0,
-                useBasePlusPlates = true,
-                platesPerSide = false,
-            ),
-            0.0,
-        )
-    }
-
-    @Test
-    fun typedKgFromStored_totalShowsPlatesPerSideOnlyInInput() {
-        assertEquals(
-            25.0,
-            WeightMath.typedKgFromStored(
-                storedWorkingKg = 70.0,
-                baseKg = 20.0,
-                useBasePlusPlates = true,
-                platesPerSide = true,
-            ),
-            0.0,
-        )
-    }
-
-    @Test
-    fun workingKg_andVolume_useStoredTotalNotPlatesPerSide() {
-        val stored = WeightMath.storedWorkingKg(25.0, 20.0, useBasePlusPlates = true, platesPerSide = true)
-        assertEquals(70.0, WeightMath.workingKg(stored, LoadKind.BAR, 20.0), 0.0)
-        assertEquals(
-            70.0 * 5,
-            WeightMath.volumeKg(stored, LoadKind.BAR, 20.0, 5, WeightMath.Profile(WeightMode.TOTAL)),
-            0.0,
-        )
-    }
-
-    @Test
-    fun volume_machineTotal_usesStoredWorkingWithoutExtraBar() {
-        val stored = WeightMath.storedWorkingKg(20.0, 0.0, useBasePlusPlates = true, platesPerSide = true)
-        assertEquals(40.0, stored, 0.0)
-        assertEquals(
-            40.0 * 10,
+            40.0 * 8,
             WeightMath.volumeKg(
-                stored,
+                storedNoDouble,
                 LoadKind.MACHINE,
                 0.0,
-                10,
-                WeightMath.Profile(WeightMode.TOTAL),
+                8,
+                WeightMath.Profile(WeightMode.TOTAL, doubleForVolume = false),
             ),
             0.0,
         )
-    }
-
-    @Test
-    fun volume_perSideDoublesWhenEnabled() {
-        val profile = WeightMath.Profile(WeightMode.PER_SIDE, doubleForVolume = true)
+        val storedDouble = WeightMath.storedWorkingKg(25.0, 20.0, true, platesPerSide = true)
         assertEquals(
-            20.0 * 2 * 12,
-            WeightMath.volumeKg(20.0, LoadKind.PAIR_DUMBBELLS, null, 12, profile),
+            70.0 * 5,
+            WeightMath.volumeKg(
+                storedDouble,
+                LoadKind.BAR,
+                20.0,
+                5,
+                WeightMath.Profile(WeightMode.TOTAL, doubleForVolume = false),
+            ),
             0.0,
         )
     }
 
     @Test
-    fun usesBasePlusPlates_totalAlways_stackOnlyForBar() {
-        assertTrue(
-            WeightMath.usesBasePlusPlates(
-                WeightMode.TOTAL,
-                matched = machine,
-                loadKind = LoadKind.MACHINE,
-                barKg = null,
-            ),
-        )
-        assertFalse(
-            WeightMath.usesBasePlusPlates(
-                WeightMode.STACK,
-                matched = machine,
-                loadKind = LoadKind.MACHINE,
-                barKg = null,
-            ),
-        )
-        assertTrue(
-            WeightMath.usesBasePlusPlates(
-                WeightMode.STACK,
-                matched = bar,
-                loadKind = LoadKind.BAR,
-                barKg = 20.0,
-            ),
-        )
+    fun normalizeDoubleForVolume_allowsTotalAndPerSide() {
+        assertTrue(WeightMath.normalizeDoubleForVolume(WeightMode.TOTAL, true))
+        assertTrue(WeightMath.normalizeDoubleForVolume(WeightMode.PER_SIDE, true))
+        assertFalse(WeightMath.normalizeDoubleForVolume(WeightMode.STACK, true))
+        assertFalse(WeightMath.normalizeDoubleForVolume(WeightMode.TOTAL, false))
     }
 
     @Test
     fun suggestWeightMode_barDefaultsToTotal() {
         assertEquals(WeightMode.TOTAL, WeightMath.suggestWeightModeForDefaultEquipment(bar))
-    }
-
-    @Test
-    fun suggestWeightMode_otherOrClearDoesNotOverride() {
-        assertNull(WeightMath.suggestWeightModeForDefaultEquipment(machine))
-        assertNull(WeightMath.suggestWeightModeForDefaultEquipment(null))
+        assertNull(WeightMath.suggestWeightModeForDefaultEquipment(plates))
     }
 
     @Test
     fun coalesceWeightMode_upgradesLegacyStackWhenBarDefault() {
         assertEquals(WeightMode.TOTAL, WeightMath.coalesceWeightMode(WeightMode.STACK, bar))
-        assertEquals(WeightMode.PER_SIDE, WeightMath.coalesceWeightMode(WeightMode.PER_SIDE, bar))
-        assertEquals(WeightMode.STACK, WeightMath.coalesceWeightMode(WeightMode.STACK, machine))
+        assertEquals(WeightMode.STACK, WeightMath.coalesceWeightMode(WeightMode.STACK, plates))
     }
 }

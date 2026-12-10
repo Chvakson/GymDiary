@@ -12,30 +12,52 @@ import ru.arifhusnain.gymdiary.data.model.WeightMode
  * history and tonnage.
  *
  * For [WeightMode.TOTAL]:
- * - typed field = plates **per side** (input only);
- * - base = bar kg **or** platform/carriage kg (default **0** for machines — never
- *   silently the default Olympic bar);
- * - stored = base + 2 × plates.
+ * - base = bar kg **or** platform/carriage kg (default **0** for machines);
+ * - typed plates are doubled (**блины на сторону**) only with an explicit ×2
+ *   mark ([Profile.doubleForVolume] or equipment `pair`), **except BAR** which
+ *   always uses plates-per-side;
+ * - without ×2: stored = base + typed plates (no ×2).
  */
 object WeightMath {
     data class Profile(
         val mode: WeightMode = WeightMode.STACK,
         val doubleForVolume: Boolean = false,
     ) {
-        /** Multiplier applied to working kg when computing volume. */
+        /** Multiplier for PER_SIDE tonnage only (TOTAL already stores working total). */
         val volumeSides: Double
             get() = if (mode == WeightMode.PER_SIDE && doubleForVolume) 2.0 else 1.0
 
-        /** Show ×2 affordance in set UI / notation for bilateral per-side work. */
+        /** ×2 mark for PER_SIDE bilateral work. */
         val showPairMark: Boolean
             get() = mode == WeightMode.PER_SIDE && doubleForVolume
-
-        /** TOTAL: plates-per-side + base (bar or platform). */
-        fun usesPlatesPerSideTotal(): Boolean = mode == WeightMode.TOTAL
 
         companion object {
             val DEFAULT = Profile()
         }
+    }
+
+    /**
+     * Whether TOTAL input is plates **per side** (×2 into stored total).
+     *
+     * - BAR (or BAR load without OTHER chip): always yes.
+     * - OTHER / bare TOTAL: only with [doubleForVolume] or equipment `pair` (×2).
+     */
+    fun doublesPlatesForTotal(
+        matched: EquipmentPreset?,
+        loadKind: LoadKind,
+        doubleForVolume: Boolean,
+    ): Boolean = when {
+        matched?.kind == EquipmentKind.BAR -> true
+        matched == null && loadKind == LoadKind.BAR -> true
+        matched?.pair == true -> true
+        doubleForVolume -> true
+        else -> false
+    }
+
+    fun platesFieldLabel(platesPerSide: Boolean, useBasePlusPlates: Boolean): String = when {
+        platesPerSide -> "блины/стор."
+        useBasePlusPlates -> "блины, всего"
+        else -> "вес"
     }
 
     /**
@@ -57,7 +79,6 @@ object WeightMath {
         when (matched?.kind) {
             EquipmentKind.BAR -> return matched.kg.coerceAtLeast(0.0)
             EquipmentKind.OTHER -> {
-                // Plate-loaded machine / carriage: optional platform, default 0.
                 if (mode == WeightMode.TOTAL) return matched.kg.coerceAtLeast(0.0)
                 return 0.0
             }
@@ -96,7 +117,7 @@ object WeightMath {
 
     /**
      * Convert the set editor typed value into the stored working total.
-     * @param platesPerSide true → TOTAL (base + 2×typed); with base only → base + typed.
+     * @param platesPerSide true → base + 2×typed; base only → base + typed.
      */
     fun storedWorkingKg(
         typedKg: Double,
@@ -128,7 +149,6 @@ object WeightMath {
         }
     }
 
-    /** Working kg for display / records / tonnage (never plates-per-side alone). */
     fun workingKg(weightKg: Double, loadKind: LoadKind, barKg: Double?): Double =
         Notation.effectiveWeightKg(weightKg, loadKind, barKg)
 
@@ -156,6 +176,10 @@ object WeightMath {
         return suggestWeightModeForDefaultEquipment(preset) ?: current
     }
 
+    /** Persist ×2 for PER_SIDE (tonnage) and TOTAL (plates-per-side on machines). */
+    fun normalizeDoubleForVolume(mode: WeightMode, doubleForVolume: Boolean): Boolean =
+        doubleForVolume && (mode == WeightMode.PER_SIDE || mode == WeightMode.TOTAL)
+
     fun profileFor(
         weightMode: WeightMode,
         doubleForVolume: Boolean,
@@ -164,7 +188,7 @@ object WeightMath {
         val mode = coalesceWeightMode(weightMode, defaultEquipment)
         return Profile(
             mode = mode,
-            doubleForVolume = mode == WeightMode.PER_SIDE && doubleForVolume,
+            doubleForVolume = normalizeDoubleForVolume(mode, doubleForVolume),
         )
     }
 }

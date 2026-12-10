@@ -11,7 +11,7 @@ import ru.arifhusnain.gymdiary.data.model.WeightMode
 class ProgressSetsWeightModeTest {
 
     @Test
-    fun progressPoint_totalMode_usesStoredWorkingTotalForMaxAndVolume() {
+    fun progressPoint_totalMode_barPlatesPerSide_usesStoredWorkingTotal() {
         // 25kg plates/side + 20kg bar → stored working total 70.
         val stored = WeightMath.storedWorkingKg(
             typedKg = 25.0,
@@ -41,6 +41,38 @@ class ProgressSetsWeightModeTest {
         assertEquals(70.0, point!!.maxKg, 0.0)
         assertEquals(70.0 * 8, point.volumeKg, 0.0)
         assertTrue(point.setLines.any { it.startsWith("70кг") })
+    }
+
+    @Test
+    fun progressPoint_totalMode_otherWithoutDouble_noPlateMultiply() {
+        val stored = WeightMath.storedWorkingKg(
+            typedKg = 40.0,
+            baseKg = 0.0,
+            useBasePlusPlates = true,
+            platesPerSide = false,
+        )
+        val set = SetEntity(
+            id = "s1",
+            workoutExerciseId = "we1",
+            orderIndex = 0,
+            weightKg = stored,
+            loadKind = LoadKind.MACHINE,
+            reps = 10,
+            extraReps = null,
+            addedWeightKg = null,
+            note = null,
+            barKg = 0.0,
+        )
+        val point = ProgressSets.progressPointFromSets(
+            epochDay = 20_000L,
+            lineSets = listOf(set),
+            side = ProgressSide.FULL,
+            profileA = WeightMath.Profile(WeightMode.TOTAL, doubleForVolume = false),
+        )
+        assertNotNull(point)
+        assertEquals(40.0, point!!.maxKg, 0.0)
+        assertEquals(40.0 * 10, point.volumeKg, 0.0)
+        assertTrue(point.setLines.any { it.startsWith("40кг") })
     }
 
     @Test

@@ -14,6 +14,7 @@ import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WeightMode
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
+import ru.arifhusnain.gymdiary.domain.WeightMath
 
 data class SettingsBackup(
     val defaultBarId: String,
@@ -303,7 +304,7 @@ object GymBackupJson {
                     equipment = equipment,
                 ),
                 weightMode = mode,
-                doubleForVolume = mode == WeightMode.PER_SIDE && doubleRaw,
+                doubleForVolume = WeightMath.normalizeDoubleForVolume(mode, doubleRaw),
             )
         }
 
