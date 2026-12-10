@@ -11,7 +11,6 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
-import ru.arifhusnain.gymdiary.data.model.WeightMode
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.WeightMath
@@ -410,7 +409,8 @@ object GymBackupJson {
             EquipmentPreset(
                 id = o.getString("id"),
                 name = o.optString("name"),
-                kg = if (kind == EquipmentKind.OTHER) 0.0 else o.optDouble("kg", 0.0),
+                // BAR = bar kg; OTHER = optional platform/carriage (may be 0).
+                kg = o.optDouble("kg", 0.0).coerceAtLeast(0.0),
                 kind = kind,
                 pair = kind == EquipmentKind.OTHER && o.optBoolean("pair", false),
             )

@@ -1214,7 +1214,6 @@ private fun MovementBlock(
         loadKind = loadKind,
         barKg = barKg,
     )
-    // Bar or platform/carriage. TOTAL non-bar → exercise platformKg (else preset/0).
     val baseKg = WeightMath.resolveBaseKg(
         mode = weightProfile.mode,
         matched = matched,
@@ -1409,7 +1408,6 @@ private fun MovementBlock(
                             else -> LoadKind.MACHINE
                         }
                         if (weightProfile.mode == WeightMode.TOTAL) {
-                            // Prefer exercise platform; else preset kg (default 0).
                             val platform = WeightMath.totalNonBarPlatformKg(
                                 exercisePlatformKg = weightProfile.platformKg,
                                 fallbackKg = item.kg,

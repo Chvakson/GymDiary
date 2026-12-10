@@ -119,12 +119,12 @@ object WeightMath {
             (matched == null && (loadKind == LoadKind.BAR || barKg != null))
     }
 
-    fun platesPerSideKg(totalWorkingKg: Double, baseKg: Double): Double {
+    private fun platesPerSideKg(totalWorkingKg: Double, baseKg: Double): Double {
         val base = baseKg.coerceAtLeast(0.0)
         return ((totalWorkingKg - base).coerceAtLeast(0.0)) / 2.0
     }
 
-    fun totalFromPlatesPerSide(platesPerSideKg: Double, baseKg: Double): Double =
+    private fun totalFromPlatesPerSide(platesPerSideKg: Double, baseKg: Double): Double =
         baseKg.coerceAtLeast(0.0) + platesPerSideKg.coerceAtLeast(0.0) * 2.0
 
     /**
@@ -161,9 +161,6 @@ object WeightMath {
         }
     }
 
-    fun workingKg(weightKg: Double, loadKind: LoadKind, barKg: Double?): Double =
-        Notation.effectiveWeightKg(weightKg, loadKind, barKg)
-
     fun volumeKg(
         weightKg: Double,
         loadKind: LoadKind,
@@ -172,10 +169,9 @@ object WeightMath {
         profile: Profile,
     ): Double {
         if (reps <= 0) return 0.0
-        return workingKg(weightKg, loadKind, barKg) * profile.volumeSides * reps
+        return Notation.effectiveWeightKg(weightKg, loadKind, barKg) *
+            profile.volumeSides * reps
     }
-
-    fun resolveProfile(profile: Profile?): Profile = profile ?: Profile.DEFAULT
 
     fun suggestWeightModeForDefaultEquipment(preset: EquipmentPreset?): WeightMode? =
         when (preset?.kind) {
