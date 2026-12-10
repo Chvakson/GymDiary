@@ -1,5 +1,6 @@
 package ru.arifhusnain.gymdiary.data.backup
 
+import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.WeightMode
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
@@ -17,7 +18,7 @@ object BackupExerciseParse {
 
     /**
      * Prefer a known equipment id; if id is unknown but equipment list is empty keep id;
-     * else resolve by [defaultEquipmentName] (name or chip label); else fall back to raw id.
+     * else resolve by [defaultEquipmentName] (name / chip / «Name ×2»); else fall back to raw id.
      */
     fun defaultEquipmentId(
         byId: String?,
@@ -27,11 +28,23 @@ object BackupExerciseParse {
         return when {
             byId != null && equipment.any { it.id == byId } -> byId
             byId != null && equipment.isEmpty() -> byId
-            !byName.isNullOrBlank() -> equipment.find {
-                it.name.equals(byName, ignoreCase = true) ||
-                    it.chipLabel().equals(byName, ignoreCase = true)
-            }?.id
+            !byName.isNullOrBlank() -> equipment.find { matchesEquipmentName(it, byName) }?.id
             else -> byId
         }
+    }
+
+    private fun matchesEquipmentName(item: EquipmentPreset, byName: String): Boolean {
+        if (item.name.equals(byName, ignoreCase = true)) return true
+        if (item.chipLabel().equals(byName, ignoreCase = true)) return true
+        if (item.nameLabel().equals(byName, ignoreCase = true)) return true
+        // Legacy chip without platform kg: «Гантель ×2».
+        if (
+            item.kind == EquipmentKind.OTHER &&
+            item.pair &&
+            "${item.name.trim()} ×2".equals(byName, ignoreCase = true)
+        ) {
+            return true
+        }
+        return false
     }
 }

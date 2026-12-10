@@ -1369,7 +1369,7 @@ private fun MovementBlock(
                 Spacer(Modifier.width(8.dp))
             }
             FilterChip(
-                selected = matched != null || (useBasePlusPlates && matched == null),
+                selected = matched != null || useBasePlusPlates,
                 onClick = { menu = true },
                 label = {
                     Text(

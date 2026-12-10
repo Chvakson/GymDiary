@@ -52,9 +52,18 @@ class BackupExerciseParseTest {
 
     @Test
     fun defaultEquipment_resolvesByChipLabelIncludingPair() {
+        // Legacy export used «Name ×2»; current chipLabel may include platform kg.
         assertEquals(
             "db-12",
             BackupExerciseParse.defaultEquipmentId(null, "Гантель ×2", equipment),
+        )
+        assertEquals(
+            "db-12",
+            BackupExerciseParse.defaultEquipmentId(
+                null,
+                equipment.single { it.id == "db-12" }.chipLabel(),
+                equipment,
+            ),
         )
     }
 

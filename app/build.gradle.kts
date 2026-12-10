@@ -62,4 +62,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test.junit)
+    // Real org.json for unit tests (Android stub does not implement JSONObject).
+    testImplementation(libs.org.json)
 }
