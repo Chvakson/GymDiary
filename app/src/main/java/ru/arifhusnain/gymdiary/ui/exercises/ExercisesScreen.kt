@@ -57,6 +57,7 @@ import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
+import ru.arifhusnain.gymdiary.domain.WeightMath
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.MuscleGroupChipBar
 import ru.arifhusnain.gymdiary.ui.templates.MuscleGroupDropdown
@@ -406,7 +407,13 @@ private fun ExerciseEditorDialog(
                 DefaultEquipmentPicker(
                     equipment = equipment,
                     selectedId = defaultEquipmentId,
-                    onSelect = { defaultEquipmentId = it },
+                    onSelect = { id ->
+                        defaultEquipmentId = id
+                        val preset = id?.let { eid -> equipment.find { it.id == eid } }
+                        WeightMath.suggestWeightModeForDefaultEquipment(preset)?.let {
+                            weightMode = it
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

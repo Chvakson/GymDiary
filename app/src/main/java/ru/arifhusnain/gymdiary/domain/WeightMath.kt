@@ -1,5 +1,7 @@
 package ru.arifhusnain.gymdiary.domain
 
+import ru.arifhusnain.gymdiary.data.model.EquipmentKind
+import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WeightMode
 
@@ -59,4 +61,14 @@ object WeightMath {
      * via [Profile.doubleForVolume] so historical charts stay stable.
      */
     fun resolveProfile(profile: Profile?): Profile = profile ?: Profile.DEFAULT
+
+    /**
+     * When the user picks a default equipment preset, optionally suggest a
+     * [WeightMode]. Bar → [WeightMode.TOTAL]; other / clear → null (keep current).
+     */
+    fun suggestWeightModeForDefaultEquipment(preset: EquipmentPreset?): WeightMode? =
+        when (preset?.kind) {
+            EquipmentKind.BAR -> WeightMode.TOTAL
+            else -> null
+        }
 }

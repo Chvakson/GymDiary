@@ -2,8 +2,11 @@ package ru.arifhusnain.gymdiary.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.arifhusnain.gymdiary.data.model.EquipmentKind
+import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WeightMode
 
@@ -79,5 +82,18 @@ class WeightMathTest {
         assertTrue(total.platesPerSideInput(useBar = true))
         assertFalse(total.platesPerSideInput(useBar = false))
         assertFalse(WeightMath.Profile(WeightMode.STACK).platesPerSideInput(true))
+    }
+
+    @Test
+    fun suggestWeightMode_barDefaultsToTotal() {
+        val bar = EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR)
+        assertEquals(WeightMode.TOTAL, WeightMath.suggestWeightModeForDefaultEquipment(bar))
+    }
+
+    @Test
+    fun suggestWeightMode_otherOrClearDoesNotOverride() {
+        val other = EquipmentPreset("db", "Гантель", 0.0, EquipmentKind.OTHER, pair = true)
+        assertNull(WeightMath.suggestWeightModeForDefaultEquipment(other))
+        assertNull(WeightMath.suggestWeightModeForDefaultEquipment(null))
     }
 }
