@@ -13,6 +13,7 @@ import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
+import ru.arifhusnain.gymdiary.domain.WeightMath
 
 data class SettingsBackup(
     val defaultBarId: String,
@@ -30,8 +31,11 @@ data class WorkoutsBackup(
 ) {
     companion object {
         const val FORMAT = "gymdiary-workouts"
-        /** v1 baseline; v2 muscleGroup; v3 warmup/cooldown; v4 first play / last stop stamps. */
-        const val CURRENT_VERSION = 4
+        /**
+         * v1 baseline; v2 muscleGroup; v3 warmup/cooldown; v4 first play / last stop stamps;
+         * v5 weightMode / doubleForVolume on exercises; v6 platformKg on exercises.
+         */
+        const val CURRENT_VERSION = 6
     }
 }
 
@@ -44,8 +48,11 @@ data class TemplatesBackup(
 ) {
     companion object {
         const val FORMAT = "gymdiary-templates"
-        /** v1 = baseline; v2 = optional muscleGroup on exercises / template_exercises. */
-        const val CURRENT_VERSION = 2
+        /**
+         * v1 = baseline; v2 = optional muscleGroup on exercises / template_exercises;
+         * v3 = weightMode / doubleForVolume on exercises; v4 = platformKg on exercises.
+         */
+        const val CURRENT_VERSION = 4
     }
 }
 
@@ -150,7 +157,10 @@ object GymBackupJson {
                         .put("name", e.name)
                         .put("muscleGroup", e.muscleGroup ?: MuscleGroup.OTHER.name)
                         .put("defaultEquipmentId", e.defaultEquipmentId)
-                        .put("defaultEquipmentName", eqName),
+                        .put("defaultEquipmentName", eqName)
+                        .put("weightMode", e.weightMode.name)
+                        .put("doubleForVolume", e.doubleForVolume)
+                        .put("platformKg", e.platformKg),
                 )
             }
         }
@@ -282,6 +292,8 @@ object GymBackupJson {
         arr.orEmpty().mapObjects { o ->
             val byId = o.nullableString("defaultEquipmentId")
             val byName = o.nullableString("defaultEquipmentName")
+            val mode = BackupExerciseParse.weightMode(o.nullableString("weightMode"))
+            val doubleRaw = o.optBoolean("doubleForVolume", false)
             ExerciseEntity(
                 id = o.getString("id"),
                 name = o.getString("name"),
@@ -291,6 +303,9 @@ object GymBackupJson {
                     byName = byName,
                     equipment = equipment,
                 ),
+                weightMode = mode,
+                doubleForVolume = WeightMath.normalizeDoubleForVolume(mode, doubleRaw),
+                platformKg = o.optDouble("platformKg", 0.0).coerceAtLeast(0.0),
             )
         }
 
@@ -394,7 +409,8 @@ object GymBackupJson {
             EquipmentPreset(
                 id = o.getString("id"),
                 name = o.optString("name"),
-                kg = if (kind == EquipmentKind.OTHER) 0.0 else o.optDouble("kg", 0.0),
+                // BAR = bar kg; OTHER = optional platform/carriage (may be 0).
+                kg = o.optDouble("kg", 0.0).coerceAtLeast(0.0),
                 kind = kind,
                 pair = kind == EquipmentKind.OTHER && o.optBoolean("pair", false),
             )

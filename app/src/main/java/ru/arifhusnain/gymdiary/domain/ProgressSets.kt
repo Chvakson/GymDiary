@@ -57,13 +57,29 @@ object ProgressSets {
     fun reps(set: SetEntity, side: ProgressSide): Int =
         if (side == ProgressSide.FULL) repsFull(set) else repsA(set)
 
-    fun volumeKg(set: SetEntity, side: ProgressSide): Double =
-        if (side == ProgressSide.FULL) volumeFull(set) else volumeA(set)
+    fun volumeKg(
+        set: SetEntity,
+        side: ProgressSide,
+        profileA: WeightMath.Profile = WeightMath.Profile.DEFAULT,
+        profileB: WeightMath.Profile = WeightMath.Profile.DEFAULT,
+    ): Double =
+        if (side == ProgressSide.FULL) {
+            volumeFull(set, profileA, profileB)
+        } else {
+            volumeA(set, profileA)
+        }
 
+    /**
+     * @param profileA weight profile for the A side (or the only side / projected side).
+     * @param profileB weight profile for the B side of a raw (unprojected) superset set;
+     *   ignored when [side] is A or B after projection.
+     */
     fun progressPointFromSets(
         epochDay: Long,
         lineSets: List<SetEntity>,
         side: ProgressSide,
+        profileA: WeightMath.Profile = WeightMath.Profile.DEFAULT,
+        profileB: WeightMath.Profile = WeightMath.Profile.DEFAULT,
     ): ProgressPoint? {
         val projected = project(lineSets, side)
         if (projected.isEmpty()) return null
@@ -77,6 +93,8 @@ object ProgressSets {
         ) {
             return null
         }
+        // After A/B projection, metrics live in A fields — callers pass that side's
+        // catalog profile as [profileA].
         return ProgressPoint(
             epochDay = epochDay,
             dateLabel = Dates.format(epochDay),
@@ -84,7 +102,7 @@ object ProgressSets {
             maxKg = workingKg(best, side),
             repsAtMax = reps(best, side),
             totalReps = projected.sumOf { reps(it, side) },
-            volumeKg = projected.sumOf { volumeKg(it, side) },
+            volumeKg = projected.sumOf { volumeKg(it, side, profileA, profileB) },
             setCount = projected.size,
             setLines = Notation.formatSetLines(projected),
         )
@@ -119,19 +137,37 @@ object ProgressSets {
 
     private fun repsA(set: SetEntity): Int = set.reps + (set.extraReps ?: 0)
 
-    private fun volumeFull(set: SetEntity): Double {
+    private fun volumeFull(
+        set: SetEntity,
+        profileA: WeightMath.Profile,
+        profileB: WeightMath.Profile,
+    ): Double {
         val added = set.addedWeightKg?.takeIf { it != 0.0 }
-        val mainKg = if (added != null) {
-            added
-        } else {
-            Notation.effectiveWeightKg(set.weightKg, set.loadKind, set.barKg)
-        }
         val aReps = set.reps + (set.extraReps ?: 0)
+        val mainVol = if (added != null) {
+            added * aReps
+        } else {
+            WeightMath.volumeKg(set.weightKg, set.loadKind, set.barKg, aReps, profileA)
+        }
         val bReps = set.bReps ?: 0
         val bKind = set.bLoadKind ?: LoadKind.MACHINE
-        val bKg = Notation.effectiveWeightKg(set.bWeightKg ?: 0.0, bKind, set.bBarKg)
-        return mainKg * aReps + bKg * bReps
+        val bVol = WeightMath.volumeKg(
+            set.bWeightKg ?: 0.0,
+            bKind,
+            set.bBarKg,
+            bReps,
+            profileB,
+        )
+        return mainVol + bVol
     }
 
-    private fun volumeA(set: SetEntity): Double = workingKgA(set) * repsA(set)
+    private fun volumeA(set: SetEntity, profile: WeightMath.Profile): Double {
+        val added = set.addedWeightKg?.takeIf { it != 0.0 }
+        val r = repsA(set)
+        return if (added != null) {
+            added * r
+        } else {
+            WeightMath.volumeKg(set.weightKg, set.loadKind, set.barKg, r, profile)
+        }
+    }
 }

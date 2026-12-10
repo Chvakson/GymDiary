@@ -22,18 +22,32 @@ interface ExerciseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(item: ExerciseEntity): Long
 
-    /** True upsert without DELETE — safe under workout_exercises RESTRICT FK. */
+    /**
+     * True upsert without DELETE — safe under workout_exercises RESTRICT FK.
+     * Null weight/platform fields = keep existing on conflict (template sync).
+     */
     @Query(
         """
-        INSERT INTO exercises (id, name, muscleGroup, defaultEquipmentId)
-        VALUES (:id, :name, :muscleGroup, :defaultEquipmentId)
+        INSERT INTO exercises (
+            id, name, muscleGroup, defaultEquipmentId,
+            weightMode, doubleForVolume, platformKg
+        )
+        VALUES (
+            :id, :name, :muscleGroup, :defaultEquipmentId,
+            COALESCE(:weightMode, 'STACK'),
+            COALESCE(:doubleForVolume, 0),
+            COALESCE(:platformKg, 0)
+        )
         ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
             muscleGroup = excluded.muscleGroup,
             defaultEquipmentId = COALESCE(
                 excluded.defaultEquipmentId,
                 exercises.defaultEquipmentId
-            )
+            ),
+            weightMode = COALESCE(:weightMode, exercises.weightMode),
+            doubleForVolume = COALESCE(:doubleForVolume, exercises.doubleForVolume),
+            platformKg = COALESCE(:platformKg, exercises.platformKg)
         """,
     )
     suspend fun upsertPreserveFk(
@@ -41,12 +55,23 @@ interface ExerciseDao {
         name: String,
         muscleGroup: String?,
         defaultEquipmentId: String? = null,
+        weightMode: String? = null,
+        doubleForVolume: Int? = null,
+        platformKg: Double? = null,
     )
 
     @Transaction
     suspend fun upsertAllPreserveFk(items: List<ExerciseEntity>) {
         items.forEach {
-            upsertPreserveFk(it.id, it.name, it.muscleGroup, it.defaultEquipmentId)
+            upsertPreserveFk(
+                id = it.id,
+                name = it.name,
+                muscleGroup = it.muscleGroup,
+                defaultEquipmentId = it.defaultEquipmentId,
+                weightMode = it.weightMode.name,
+                doubleForVolume = if (it.doubleForVolume) 1 else 0,
+                platformKg = it.platformKg,
+            )
         }
     }
 

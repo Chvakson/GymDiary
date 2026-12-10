@@ -88,7 +88,8 @@ class SettingsStore(context: Context) {
             .map {
                 it.copy(
                     name = it.name.trim(),
-                    kg = if (it.kind == EquipmentKind.BAR) it.kg.coerceAtLeast(0.0) else 0.0,
+                    // BAR = bar weight; OTHER = optional platform/carriage (default 0).
+                    kg = it.kg.coerceAtLeast(0.0),
                     pair = it.kind == EquipmentKind.OTHER && it.pair,
                 )
             }
@@ -106,8 +107,7 @@ class SettingsStore(context: Context) {
 
     private fun saveEquipment(list: List<EquipmentPreset>) {
         val encoded = list.joinToString("\n") {
-            val kgPart = if (it.kind == EquipmentKind.BAR) it.kg.toString() else ""
-            "${it.id}\t$kgPart\t${it.name}\t${it.kind.name}\t${if (it.pair) 1 else 0}"
+            "${it.id}\t${it.kg}\t${it.name}\t${it.kind.name}\t${if (it.pair) 1 else 0}"
         }
         prefs.edit().putString(KEY_BARS, encoded).apply()
         _equipment.value = list
@@ -129,11 +129,8 @@ class SettingsStore(context: Context) {
             val kind = p.getOrNull(3)?.let { rawKind ->
                 runCatching { EquipmentKind.valueOf(rawKind) }.getOrNull()
             } ?: EquipmentKind.BAR
-            val kg = if (kind == EquipmentKind.OTHER) {
-                0.0
-            } else {
-                p.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null
-            }
+            val kg = p.getOrNull(1)?.toDoubleOrNull()?.coerceAtLeast(0.0)
+                ?: if (kind == EquipmentKind.OTHER) 0.0 else return@mapNotNull null
             val pair = p.getOrNull(4) == "1"
             EquipmentPreset(
                 id = p[0],

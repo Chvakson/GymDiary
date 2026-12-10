@@ -20,6 +20,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
+import ru.arifhusnain.gymdiary.data.model.WeightMode
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.domain.Dates
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
@@ -27,6 +28,7 @@ import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.domain.OrderIndices
 import ru.arifhusnain.gymdiary.domain.ProgressSets
 import ru.arifhusnain.gymdiary.domain.ProgressSide
+import ru.arifhusnain.gymdiary.domain.WeightMath
 import java.util.UUID
 
 data class WorkoutListItem(
@@ -85,6 +87,9 @@ data class ProgressExercise(
     val name: String,
     val muscleGroup: String? = null,
     val defaultEquipmentId: String? = null,
+    val weightMode: WeightMode = WeightMode.STACK,
+    val doubleForVolume: Boolean = false,
+    val platformKg: Double = 0.0,
 )
 
 data class ProgressSnapshot(
@@ -230,14 +235,7 @@ class GymRepository(private val db: AppDatabase) {
                 .asSequence()
                 // Supersets live only on template/workout blocks — not in the Exercises catalog.
                 .filterNot { Notation.isCombinedCatalogName(it.name) }
-                .map {
-                    ProgressExercise(
-                        id = it.id,
-                        name = it.name,
-                        muscleGroup = it.muscleGroup ?: MuscleGroup.OTHER.name,
-                        defaultEquipmentId = it.defaultEquipmentId,
-                    )
-                }
+                .map { it.toProgressExercise() }
                 .sortedBy { it.name.lowercase() }
                 .toList()
         }
@@ -248,17 +246,25 @@ class GymRepository(private val db: AppDatabase) {
         name: String,
         muscleGroup: MuscleGroup,
         defaultEquipmentId: String? = null,
+        weightMode: WeightMode = WeightMode.STACK,
+        doubleForVolume: Boolean = false,
+        platformKg: Double = 0.0,
     ): String? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
         // Combined «A · B» titles are template/workout supersets, not catalog items.
         if (Notation.isCombinedCatalogName(trimmed)) return null
         val id = UUID.randomUUID().toString()
+        val double = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume)
+        val platform = platformKg.coerceAtLeast(0.0)
         exerciseDao.upsertPreserveFk(
-            id,
-            trimmed,
-            muscleGroup.name,
-            defaultEquipmentId?.takeIf { it.isNotBlank() },
+            id = id,
+            name = trimmed,
+            muscleGroup = muscleGroup.name,
+            defaultEquipmentId = defaultEquipmentId?.takeIf { it.isNotBlank() },
+            weightMode = weightMode.name,
+            doubleForVolume = if (double) 1 else 0,
+            platformKg = platform,
         )
         return id
     }
@@ -268,6 +274,9 @@ class GymRepository(private val db: AppDatabase) {
         name: String,
         muscleGroup: MuscleGroup,
         defaultEquipmentId: String? = null,
+        weightMode: WeightMode = WeightMode.STACK,
+        doubleForVolume: Boolean = false,
+        platformKg: Double = 0.0,
     ): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return false
@@ -275,6 +284,8 @@ class GymRepository(private val db: AppDatabase) {
         if (exerciseDao.get(id) == null) return false
         val group = muscleGroup.name
         val eq = defaultEquipmentId?.takeIf { it.isNotBlank() }
+        val double = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume)
+        val platform = platformKg.coerceAtLeast(0.0)
         // Full replace so clearing default equipment sticks (COALESCE upsert would keep old).
         exerciseDao.update(
             ExerciseEntity(
@@ -282,6 +293,9 @@ class GymRepository(private val db: AppDatabase) {
                 name = trimmed,
                 muscleGroup = group,
                 defaultEquipmentId = eq,
+                weightMode = weightMode,
+                doubleForVolume = double,
+                platformKg = platform,
             ),
         )
         templateExercises.syncExerciseMeta(id, trimmed, group)
@@ -774,11 +788,8 @@ class GymRepository(private val db: AppDatabase) {
             val exercises = catalog
                 .filter { it.id in activeIds }
                 .map {
-                    ProgressExercise(
-                        id = it.id,
-                        name = it.name,
+                    it.toProgressExercise(
                         muscleGroup = muscleByExercise[it.id] ?: it.muscleGroup,
-                        defaultEquipmentId = it.defaultEquipmentId,
                     )
                 }
                 .sortedBy { it.name.lowercase() }
@@ -796,10 +807,12 @@ class GymRepository(private val db: AppDatabase) {
             sets.observeAll(),
             exerciseDao.observeAll(),
         ) { allWorkouts, allWe, allSets, catalogRows ->
-            val targetName = catalogRows.find { it.id == exerciseId }?.name?.trim().orEmpty()
+            val target = catalogRows.find { it.id == exerciseId } ?: return@combine emptyList()
+            val targetName = target.name.trim()
             if (targetName.isEmpty() || Notation.isCombinedCatalogName(targetName)) {
                 return@combine emptyList()
             }
+            val targetProfile = target.toWeightProfile()
             val workoutById = allWorkouts.associateBy { it.id }
             val setsByWe = allSets.groupBy { it.workoutExerciseId }
             allWe
@@ -816,7 +829,14 @@ class GymRepository(private val db: AppDatabase) {
                             parts.second.equals(targetName, ignoreCase = true) -> ProgressSide.B
                         else -> return@mapNotNull null
                     }
-                    ProgressSets.progressPointFromSets(workout.epochDay, lineSets, side)
+                    // A/B projection puts metrics on A fields — pass this exercise's profile as A.
+                    ProgressSets.progressPointFromSets(
+                        epochDay = workout.epochDay,
+                        lineSets = lineSets,
+                        side = side,
+                        profileA = targetProfile,
+                        profileB = WeightMath.Profile.DEFAULT,
+                    )
                 }
                 .groupBy { it.epochDay }
                 .map { (_, dayPoints) -> mergeProgressPoints(dayPoints) }
@@ -923,6 +943,8 @@ class GymRepository(private val db: AppDatabase) {
                     name = name.ifBlank { "Упражнение" },
                     muscleGroup = muscle ?: MuscleGroup.OTHER.name,
                     defaultEquipmentId = null,
+                    weightMode = WeightMode.STACK,
+                    doubleForVolume = false,
                 )
             } else if (existing.muscleGroup == null && muscle != null) {
                 byId[id] = existing.copy(muscleGroup = muscle)
@@ -1074,3 +1096,23 @@ class GymRepository(private val db: AppDatabase) {
         const val INLINE_HISTORY = 3
     }
 }
+
+private fun ExerciseEntity.toWeightProfile(): WeightMath.Profile =
+    WeightMath.Profile(
+        mode = weightMode,
+        doubleForVolume = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume),
+        platformKg = platformKg.coerceAtLeast(0.0),
+    )
+
+private fun ExerciseEntity.toProgressExercise(
+    muscleGroup: String? = this.muscleGroup ?: MuscleGroup.OTHER.name,
+): ProgressExercise =
+    ProgressExercise(
+        id = id,
+        name = name,
+        muscleGroup = muscleGroup,
+        defaultEquipmentId = defaultEquipmentId,
+        weightMode = weightMode,
+        doubleForVolume = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume),
+        platformKg = platformKg.coerceAtLeast(0.0),
+    )

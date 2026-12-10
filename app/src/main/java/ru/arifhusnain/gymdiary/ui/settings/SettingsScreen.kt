@@ -199,7 +199,7 @@ fun SettingsScreen(
                 SettingsSection(title = "Снаряжение", initiallyExpanded = true) {
                     EquipmentCluster(label = "Гриф") {
                         Text(
-                            "В подходе «вес» — блины; итого = гриф + вес.",
+                            "Суммарный + гриф: «блины/стор.», итого = гриф + 2×блины.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -224,7 +224,7 @@ fun SettingsScreen(
                     }
                     EquipmentCluster(label = "Остальное") {
                         Text(
-                            "Только имя. Вес — в подходе. ×2 — пара.",
+                            "Имя; кг — платформа/каретка (по умолчанию 0, не гриф). ×2 — пара. Суммарный: блины/стор. + платформа.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -450,6 +450,9 @@ private fun OtherRow(
     imeActions: KeyboardActions,
 ) {
     var name by remember(item.id, item.name) { mutableStateOf(item.name) }
+    var kg by remember(item.id, item.kg) {
+        mutableStateOf(if (item.kg == 0.0) "" else Notation.formatKg(item.kg))
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -459,7 +462,7 @@ private fun OtherRow(
             value = name,
             onValueChange = {
                 name = it
-                onChange(item.copy(name = it, kg = 0.0))
+                onChange(item.copy(name = it))
             },
             label = { Text("имя", maxLines = 1, softWrap = false) },
             singleLine = true,
@@ -467,6 +470,25 @@ private fun OtherRow(
             keyboardActions = imeActions,
             modifier = Modifier
                 .weight(1f)
+                .bringIntoViewWhenFocused(),
+        )
+        CompactOutlinedTextField(
+            value = kg,
+            onValueChange = { raw ->
+                val text = raw.replace(',', '.')
+                kg = text
+                val parsed = text.toDoubleOrNull() ?: 0.0
+                onChange(item.copy(kg = parsed.coerceAtLeast(0.0)))
+            },
+            label = { Text("платф.", maxLines = 1, softWrap = false) },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = imeActions,
+            singleLine = true,
+            modifier = Modifier
+                .weight(0.55f)
                 .bringIntoViewWhenFocused(),
         )
         FilterChip(
