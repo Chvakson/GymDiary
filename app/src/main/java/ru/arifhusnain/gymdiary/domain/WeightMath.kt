@@ -22,6 +22,8 @@ object WeightMath {
     data class Profile(
         val mode: WeightMode = WeightMode.STACK,
         val doubleForVolume: Boolean = false,
+        /** Exercise-level platform/carriage kg for TOTAL non-bar loads. */
+        val platformKg: Double = 0.0,
     ) {
         /** Multiplier for PER_SIDE tonnage only (TOTAL already stores working total). */
         val volumeSides: Double
@@ -63,10 +65,10 @@ object WeightMath {
     /**
      * Base kg under the plates for TOTAL / bar load.
      *
-     * - BAR chip → that bar's kg (e.g. 20).
-     * - OTHER chip (plate-loaded machine) → preset platform kg, default **0**
-     *   (never [defaultBarKg]).
-     * - TOTAL with no chip: BAR load keeps bar / default bar; otherwise 0.
+     * - BAR chip → that bar's kg (e.g. 20); exercise [platformKg] ignored.
+     * - TOTAL non-bar → [exercisePlatformKg] (per-exercise platform, default 0),
+     *   never silent [defaultBarKg]. Equipment preset kg is only a fallback when
+     *   exercise platform is 0 and the OTHER preset has kg > 0.
      * - STACK bar path unchanged.
      */
     fun resolveBaseKg(
@@ -75,11 +77,14 @@ object WeightMath {
         loadKind: LoadKind,
         barKg: Double?,
         defaultBarKg: Double,
+        exercisePlatformKg: Double = 0.0,
     ): Double {
         when (matched?.kind) {
             EquipmentKind.BAR -> return matched.kg.coerceAtLeast(0.0)
             EquipmentKind.OTHER -> {
-                if (mode == WeightMode.TOTAL) return matched.kg.coerceAtLeast(0.0)
+                if (mode == WeightMode.TOTAL) {
+                    return totalNonBarPlatformKg(exercisePlatformKg, matched.kg)
+                }
                 return 0.0
             }
             null -> Unit
@@ -88,11 +93,18 @@ object WeightMath {
             mode == WeightMode.TOTAL && loadKind == LoadKind.BAR ->
                 barKg?.takeIf { it > 0.0 } ?: defaultBarKg
             mode == WeightMode.TOTAL ->
-                barKg?.coerceAtLeast(0.0) ?: 0.0
+                totalNonBarPlatformKg(exercisePlatformKg, barKg ?: 0.0)
             loadKind == LoadKind.BAR || barKg != null ->
                 barKg?.takeIf { it > 0.0 } ?: defaultBarKg
             else -> 0.0
         }
+    }
+
+    /** Prefer exercise platform; else positive equipment/set fallback; else 0. */
+    fun totalNonBarPlatformKg(exercisePlatformKg: Double, fallbackKg: Double): Double {
+        val exercise = exercisePlatformKg.coerceAtLeast(0.0)
+        if (exercise > 0.0) return exercise
+        return fallbackKg.coerceAtLeast(0.0)
     }
 
     /** Whether the set UI adds a base (bar/platform) to typed plates. */
@@ -184,11 +196,13 @@ object WeightMath {
         weightMode: WeightMode,
         doubleForVolume: Boolean,
         defaultEquipment: EquipmentPreset?,
+        platformKg: Double = 0.0,
     ): Profile {
         val mode = coalesceWeightMode(weightMode, defaultEquipment)
         return Profile(
             mode = mode,
             doubleForVolume = normalizeDoubleForVolume(mode, doubleForVolume),
+            platformKg = platformKg.coerceAtLeast(0.0),
         )
     }
 }

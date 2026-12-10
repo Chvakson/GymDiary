@@ -1214,13 +1214,14 @@ private fun MovementBlock(
         loadKind = loadKind,
         barKg = barKg,
     )
-    // Bar or platform/carriage. Plate-loaded OTHER → preset kg (default 0), never silent 20kg bar.
+    // Bar or platform/carriage. TOTAL non-bar → exercise platformKg (else preset/0).
     val baseKg = WeightMath.resolveBaseKg(
         mode = weightProfile.mode,
         matched = matched,
         loadKind = loadKind,
         barKg = barKg,
         defaultBarKg = defaultBarKg,
+        exercisePlatformKg = weightProfile.platformKg,
     )
     val platesPerSide = weightProfile.mode == WeightMode.TOTAL && useBasePlusPlates &&
         WeightMath.doublesPlatesForTotal(
@@ -1375,8 +1376,8 @@ private fun MovementBlock(
                     Text(
                         when {
                             matched != null -> matched.chipLabel()
-                            weightProfile.mode == WeightMode.TOTAL && baseKg == 0.0 ->
-                                "платформа 0кг"
+                            weightProfile.mode == WeightMode.TOTAL && useBasePlusPlates ->
+                                "платформа ${Notation.formatKg(baseKg)}кг"
                             useBasePlusPlates ->
                                 "Гриф ${Notation.formatKg(baseKg)}кг"
                             else -> "снаряд"
@@ -1408,8 +1409,11 @@ private fun MovementBlock(
                             else -> LoadKind.MACHINE
                         }
                         if (weightProfile.mode == WeightMode.TOTAL) {
-                            // Platform/carriage from preset (default 0) — do not keep old bar kg.
-                            val platform = item.kg.coerceAtLeast(0.0)
+                            // Prefer exercise platform; else preset kg (default 0).
+                            val platform = WeightMath.totalNonBarPlatformKg(
+                                exercisePlatformKg = weightProfile.platformKg,
+                                fallbackKg = item.kg,
+                            )
                             val doublePlates = WeightMath.doublesPlatesForTotal(
                                 matched = item,
                                 loadKind = kind,
@@ -1458,6 +1462,7 @@ private fun resolveWeightProfile(
             weightMode = item.weightMode,
             doubleForVolume = item.doubleForVolume,
             defaultEquipment = preset,
+            platformKg = item.platformKg,
         )
     }
     exerciseId

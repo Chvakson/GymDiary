@@ -24,17 +24,19 @@ interface ExerciseDao {
 
     /**
      * True upsert without DELETE — safe under workout_exercises RESTRICT FK.
-     * [weightMode] / [doubleForVolume] null = keep existing on conflict (template sync).
+     * Null weight/platform fields = keep existing on conflict (template sync).
      */
     @Query(
         """
         INSERT INTO exercises (
-            id, name, muscleGroup, defaultEquipmentId, weightMode, doubleForVolume
+            id, name, muscleGroup, defaultEquipmentId,
+            weightMode, doubleForVolume, platformKg
         )
         VALUES (
             :id, :name, :muscleGroup, :defaultEquipmentId,
             COALESCE(:weightMode, 'STACK'),
-            COALESCE(:doubleForVolume, 0)
+            COALESCE(:doubleForVolume, 0),
+            COALESCE(:platformKg, 0)
         )
         ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
@@ -44,7 +46,8 @@ interface ExerciseDao {
                 exercises.defaultEquipmentId
             ),
             weightMode = COALESCE(:weightMode, exercises.weightMode),
-            doubleForVolume = COALESCE(:doubleForVolume, exercises.doubleForVolume)
+            doubleForVolume = COALESCE(:doubleForVolume, exercises.doubleForVolume),
+            platformKg = COALESCE(:platformKg, exercises.platformKg)
         """,
     )
     suspend fun upsertPreserveFk(
@@ -54,6 +57,7 @@ interface ExerciseDao {
         defaultEquipmentId: String? = null,
         weightMode: String? = null,
         doubleForVolume: Int? = null,
+        platformKg: Double? = null,
     )
 
     @Transaction
@@ -66,6 +70,7 @@ interface ExerciseDao {
                 defaultEquipmentId = it.defaultEquipmentId,
                 weightMode = it.weightMode.name,
                 doubleForVolume = if (it.doubleForVolume) 1 else 0,
+                platformKg = it.platformKg,
             )
         }
     }

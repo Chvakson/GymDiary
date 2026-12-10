@@ -2,6 +2,7 @@ package ru.arifhusnain.gymdiary.ui.exercises
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,22 +14,20 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import ru.arifhusnain.gymdiary.ui.AddFab
-import ru.arifhusnain.gymdiary.ui.AddFabPosition
-import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
-import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
-import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -46,9 +45,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.WeightMode
 import ru.arifhusnain.gymdiary.data.model.hintRu
@@ -58,12 +59,14 @@ import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
 import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.domain.WeightMath
+import ru.arifhusnain.gymdiary.ui.AddFab
+import ru.arifhusnain.gymdiary.ui.AddFabPosition
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingH
+import ru.arifhusnain.gymdiary.ui.CompactCardPaddingV
+import ru.arifhusnain.gymdiary.ui.CompactOutlinedTextField
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.MuscleGroupChipBar
 import ru.arifhusnain.gymdiary.ui.templates.MuscleGroupDropdown
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.foundation.layout.Box
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,6 +205,7 @@ fun ExercisesScreen(
                                         defaultEquipmentId = item.defaultEquipmentId,
                                         weightMode = item.weightMode,
                                         doubleForVolume = item.doubleForVolume,
+                                        platformKg = item.platformKg,
                                     )
                                 },
                         ) {
@@ -235,6 +239,11 @@ fun ExercisesScreen(
                                             ) {
                                                 append(" ×2")
                                             }
+                                            if (mode == WeightMode.TOTAL && item.platformKg > 0.0) {
+                                                append(" · платф. ")
+                                                append(Notation.formatKg(item.platformKg))
+                                                append("кг")
+                                            }
                                             if (defaultEq != null) {
                                                 append(" · ")
                                                 append(defaultEq.chipLabel())
@@ -260,15 +269,16 @@ fun ExercisesScreen(
             state = state,
             equipment = equipment,
             onDismiss = { editor = null },
-            onSave = { name, group, defaultEquipmentId, weightMode, doubleForVolume ->
+            onSave = { name, group, defaultEquipmentId, weightMode, doubleForVolume, platformKg ->
                 when (state) {
                     is EditorState.Create ->
                         viewModel.create(
-                            name, group, defaultEquipmentId, weightMode, doubleForVolume,
+                            name, group, defaultEquipmentId, weightMode, doubleForVolume, platformKg,
                         )
                     is EditorState.Edit ->
                         viewModel.update(
-                            state.id, name, group, defaultEquipmentId, weightMode, doubleForVolume,
+                            state.id, name, group, defaultEquipmentId, weightMode,
+                            doubleForVolume, platformKg,
                         )
                 }
                 editor = null
@@ -305,6 +315,7 @@ private sealed class EditorState {
         val defaultEquipmentId: String?,
         val weightMode: WeightMode,
         val doubleForVolume: Boolean,
+        val platformKg: Double,
     ) : EditorState()
 }
 
@@ -314,7 +325,7 @@ private fun ExerciseEditorDialog(
     state: EditorState,
     equipment: List<EquipmentPreset>,
     onDismiss: () -> Unit,
-    onSave: (String, MuscleGroup, String?, WeightMode, Boolean) -> Unit,
+    onSave: (String, MuscleGroup, String?, WeightMode, Boolean, Double) -> Unit,
 ) {
     var name by remember(state) {
         mutableStateOf(
@@ -363,6 +374,17 @@ private fun ExerciseEditorDialog(
             },
         )
     }
+    var platformText by remember(state) {
+        val kg = when (state) {
+            is EditorState.Create -> 0.0
+            is EditorState.Edit -> state.platformKg
+        }
+        mutableStateOf(if (kg <= 0.0) "" else Notation.formatKg(kg))
+    }
+    val defaultIsBar = defaultEquipmentId
+        ?.let { id -> equipment.find { it.id == id } }
+        ?.kind == EquipmentKind.BAR
+    val showPlatformField = weightMode == WeightMode.TOTAL && !defaultIsBar
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -420,6 +442,23 @@ private fun ExerciseEditorDialog(
                         )
                     }
                 }
+                if (showPlatformField) {
+                    CompactOutlinedTextField(
+                        value = platformText,
+                        onValueChange = { platformText = it.replace(',', '.') },
+                        label = { Text("Вес платформы, кг") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Каретка/платформа тренажёра для этого упражнения (0 — только блины).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 DefaultEquipmentPicker(
                     equipment = equipment,
                     selectedId = defaultEquipmentId,
@@ -437,12 +476,20 @@ private fun ExerciseEditorDialog(
         confirmButton = {
             TextButton(
                 onClick = {
+                    val platformKg = when {
+                        showPlatformField ->
+                            platformText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                        // Keep stored platform when field is hidden (e.g. bar default).
+                        state is EditorState.Edit -> state.platformKg.coerceAtLeast(0.0)
+                        else -> 0.0
+                    }
                     onSave(
                         name,
                         group,
                         defaultEquipmentId,
                         weightMode,
                         doubleForVolume,
+                        platformKg,
                     )
                 },
                 enabled = name.trim().isNotEmpty(),

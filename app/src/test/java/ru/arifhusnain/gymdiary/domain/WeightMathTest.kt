@@ -111,6 +111,59 @@ class WeightMathTest {
     }
 
     @Test
+    fun resolveBaseKg_prefersExercisePlatformOverEquipment() {
+        val machineWithPlatform = EquipmentPreset(
+            "hack",
+            "Гакк",
+            10.0,
+            EquipmentKind.OTHER,
+        )
+        assertEquals(
+            25.0,
+            WeightMath.resolveBaseKg(
+                mode = WeightMode.TOTAL,
+                matched = machineWithPlatform,
+                loadKind = LoadKind.MACHINE,
+                barKg = null,
+                defaultBarKg = 20.0,
+                exercisePlatformKg = 25.0,
+            ),
+            0.0,
+        )
+        assertEquals(
+            10.0,
+            WeightMath.resolveBaseKg(
+                mode = WeightMode.TOTAL,
+                matched = machineWithPlatform,
+                loadKind = LoadKind.MACHINE,
+                barKg = null,
+                defaultBarKg = 20.0,
+                exercisePlatformKg = 0.0,
+            ),
+            0.0,
+        )
+        assertEquals(
+            20.0,
+            WeightMath.resolveBaseKg(
+                mode = WeightMode.TOTAL,
+                matched = bar,
+                loadKind = LoadKind.BAR,
+                barKg = 20.0,
+                defaultBarKg = 20.0,
+                exercisePlatformKg = 25.0,
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun totalNonBarPlatformKg_exerciseWins() {
+        assertEquals(15.0, WeightMath.totalNonBarPlatformKg(15.0, 8.0), 0.0)
+        assertEquals(8.0, WeightMath.totalNonBarPlatformKg(0.0, 8.0), 0.0)
+        assertEquals(0.0, WeightMath.totalNonBarPlatformKg(0.0, 0.0), 0.0)
+    }
+
+    @Test
     fun volume_usesStoredWorkingTotal() {
         val storedNoDouble = WeightMath.storedWorkingKg(40.0, 0.0, true, platesPerSide = false)
         assertEquals(

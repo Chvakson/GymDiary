@@ -19,10 +19,15 @@ data class ExerciseEntity(
     /** How set weight is entered and how tonnage is derived. */
     val weightMode: WeightMode = WeightMode.STACK,
     /**
-     * For [WeightMode.PER_SIDE] only: multiply working weight by 2 in volume.
-     * Ignored for TOTAL / STACK. Default false keeps legacy tonnage stable.
+     * ×2 mark: PER_SIDE tonnage, or TOTAL plates-per-side on non-bar equipment.
+     * Default false keeps legacy behaviour stable.
      */
     val doubleForVolume: Boolean = false,
+    /**
+     * Optional platform/carriage weight for [WeightMode.TOTAL] on plate-loaded
+     * machines (not used when default equipment is a BAR). Default 0.
+     */
+    val platformKg: Double = 0.0,
 )
 
 @Entity(tableName = "templates")

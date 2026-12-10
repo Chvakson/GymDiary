@@ -89,6 +89,7 @@ data class ProgressExercise(
     val defaultEquipmentId: String? = null,
     val weightMode: WeightMode = WeightMode.STACK,
     val doubleForVolume: Boolean = false,
+    val platformKg: Double = 0.0,
 )
 
 data class ProgressSnapshot(
@@ -247,6 +248,7 @@ class GymRepository(private val db: AppDatabase) {
         defaultEquipmentId: String? = null,
         weightMode: WeightMode = WeightMode.STACK,
         doubleForVolume: Boolean = false,
+        platformKg: Double = 0.0,
     ): String? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
@@ -254,6 +256,7 @@ class GymRepository(private val db: AppDatabase) {
         if (Notation.isCombinedCatalogName(trimmed)) return null
         val id = UUID.randomUUID().toString()
         val double = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume)
+        val platform = platformKg.coerceAtLeast(0.0)
         exerciseDao.upsertPreserveFk(
             id = id,
             name = trimmed,
@@ -261,6 +264,7 @@ class GymRepository(private val db: AppDatabase) {
             defaultEquipmentId = defaultEquipmentId?.takeIf { it.isNotBlank() },
             weightMode = weightMode.name,
             doubleForVolume = if (double) 1 else 0,
+            platformKg = platform,
         )
         return id
     }
@@ -272,6 +276,7 @@ class GymRepository(private val db: AppDatabase) {
         defaultEquipmentId: String? = null,
         weightMode: WeightMode = WeightMode.STACK,
         doubleForVolume: Boolean = false,
+        platformKg: Double = 0.0,
     ): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return false
@@ -280,6 +285,7 @@ class GymRepository(private val db: AppDatabase) {
         val group = muscleGroup.name
         val eq = defaultEquipmentId?.takeIf { it.isNotBlank() }
         val double = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume)
+        val platform = platformKg.coerceAtLeast(0.0)
         // Full replace so clearing default equipment sticks (COALESCE upsert would keep old).
         exerciseDao.update(
             ExerciseEntity(
@@ -289,6 +295,7 @@ class GymRepository(private val db: AppDatabase) {
                 defaultEquipmentId = eq,
                 weightMode = weightMode,
                 doubleForVolume = double,
+                platformKg = platform,
             ),
         )
         templateExercises.syncExerciseMeta(id, trimmed, group)
@@ -1094,6 +1101,7 @@ private fun ExerciseEntity.toWeightProfile(): WeightMath.Profile =
     WeightMath.Profile(
         mode = weightMode,
         doubleForVolume = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume),
+        platformKg = platformKg.coerceAtLeast(0.0),
     )
 
 private fun ExerciseEntity.toProgressExercise(
@@ -1106,4 +1114,5 @@ private fun ExerciseEntity.toProgressExercise(
         defaultEquipmentId = defaultEquipmentId,
         weightMode = weightMode,
         doubleForVolume = WeightMath.normalizeDoubleForVolume(weightMode, doubleForVolume),
+        platformKg = platformKg.coerceAtLeast(0.0),
     )

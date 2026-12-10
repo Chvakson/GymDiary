@@ -34,9 +34,9 @@ data class WorkoutsBackup(
         const val FORMAT = "gymdiary-workouts"
         /**
          * v1 baseline; v2 muscleGroup; v3 warmup/cooldown; v4 first play / last stop stamps;
-         * v5 weightMode / doubleForVolume on exercises.
+         * v5 weightMode / doubleForVolume on exercises; v6 platformKg on exercises.
          */
-        const val CURRENT_VERSION = 5
+        const val CURRENT_VERSION = 6
     }
 }
 
@@ -51,9 +51,9 @@ data class TemplatesBackup(
         const val FORMAT = "gymdiary-templates"
         /**
          * v1 = baseline; v2 = optional muscleGroup on exercises / template_exercises;
-         * v3 = weightMode / doubleForVolume on exercises.
+         * v3 = weightMode / doubleForVolume on exercises; v4 = platformKg on exercises.
          */
-        const val CURRENT_VERSION = 3
+        const val CURRENT_VERSION = 4
     }
 }
 
@@ -160,7 +160,8 @@ object GymBackupJson {
                         .put("defaultEquipmentId", e.defaultEquipmentId)
                         .put("defaultEquipmentName", eqName)
                         .put("weightMode", e.weightMode.name)
-                        .put("doubleForVolume", e.doubleForVolume),
+                        .put("doubleForVolume", e.doubleForVolume)
+                        .put("platformKg", e.platformKg),
                 )
             }
         }
@@ -305,6 +306,7 @@ object GymBackupJson {
                 ),
                 weightMode = mode,
                 doubleForVolume = WeightMath.normalizeDoubleForVolume(mode, doubleRaw),
+                platformKg = o.optDouble("platformKg", 0.0).coerceAtLeast(0.0),
             )
         }
 

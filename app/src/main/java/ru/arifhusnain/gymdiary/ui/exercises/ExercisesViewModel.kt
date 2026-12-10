@@ -32,6 +32,7 @@ class ExercisesViewModel(
         defaultEquipmentId: String?,
         weightMode: WeightMode,
         doubleForVolume: Boolean,
+        platformKg: Double,
     ) {
         viewModelScope.launch {
             when {
@@ -45,6 +46,7 @@ class ExercisesViewModel(
                         defaultEquipmentId = defaultEquipmentId,
                         weightMode = weightMode,
                         doubleForVolume = doubleForVolume,
+                        platformKg = platformKg,
                     )
                     if (id == null) _messages.emit("Не удалось сохранить")
                 }
@@ -59,6 +61,7 @@ class ExercisesViewModel(
         defaultEquipmentId: String?,
         weightMode: WeightMode,
         doubleForVolume: Boolean,
+        platformKg: Double,
     ) {
         viewModelScope.launch {
             when {
@@ -72,6 +75,7 @@ class ExercisesViewModel(
                     defaultEquipmentId = defaultEquipmentId,
                     weightMode = weightMode,
                     doubleForVolume = doubleForVolume,
+                    platformKg = platformKg,
                 ) -> _messages.emit("Не удалось сохранить")
             }
         }

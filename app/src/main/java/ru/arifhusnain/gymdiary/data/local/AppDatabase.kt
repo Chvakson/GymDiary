@@ -29,7 +29,7 @@ import ru.arifhusnain.gymdiary.data.local.entity.WorkoutExerciseEntity
         WorkoutExerciseEntity::class,
         SetEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -62,6 +62,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                 .build()
     }
@@ -176,6 +177,15 @@ private val MIGRATION_9_10 = object : Migration(9, 10) {
         )
         db.execSQL(
             "ALTER TABLE exercises ADD COLUMN doubleForVolume INTEGER NOT NULL DEFAULT 0",
+        )
+    }
+}
+
+/** Per-exercise platform/carriage kg for TOTAL plate-loaded machines. */
+private val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE exercises ADD COLUMN platformKg REAL NOT NULL DEFAULT 0",
         )
     }
 }
