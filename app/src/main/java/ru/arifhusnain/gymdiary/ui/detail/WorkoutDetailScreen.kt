@@ -1208,50 +1208,64 @@ private fun MovementBlock(
     var menu by remember { mutableStateOf(false) }
     val matched = equipment.find { it.id == equipmentId }
         ?: matchEquipment(equipment, loadKind, barKg, defaultBarKg)
-    // TOTAL always uses bar + plates-per-side → stored working total (never per-side alone).
-    val useBar = weightProfile.usesBarInput(
-        equipmentIsBar = matched?.kind == EquipmentKind.BAR,
-        loadKindIsBar = loadKind == LoadKind.BAR,
-        hasBarKg = barKg != null,
+    val useBasePlusPlates = WeightMath.usesBasePlusPlates(
+        mode = weightProfile.mode,
+        matched = matched,
+        loadKind = loadKind,
+        barKg = barKg,
     )
-    val selectedBarKg = when {
-        useBar && matched?.kind == EquipmentKind.BAR -> matched.kg
-        useBar && barKg != null && barKg > 0.0 -> barKg
-        useBar -> defaultBarKg
-        else -> 0.0
-    }
-    val platesPerSide = weightProfile.platesPerSideInput(useBar)
+    // Bar or platform/carriage. Plate-loaded OTHER → preset kg (default 0), never silent 20kg bar.
+    val baseKg = WeightMath.resolveBaseKg(
+        mode = weightProfile.mode,
+        matched = matched,
+        loadKind = loadKind,
+        barKg = barKg,
+        defaultBarKg = defaultBarKg,
+    )
+    val platesPerSide = weightProfile.usesPlatesPerSideTotal() && useBasePlusPlates
     val showPair = weightProfile.showPairMark || matched?.pair == true ||
         loadKind == LoadKind.PAIR_DUMBBELLS
-    val otherKind =
-        if (showPair) {
-            LoadKind.PAIR_DUMBBELLS
-        } else if (weightProfile.mode == WeightMode.PER_SIDE) {
-            LoadKind.SINGLE_DUMBBELL
+    val persistKind = when (matched?.kind) {
+        EquipmentKind.BAR -> LoadKind.BAR
+        EquipmentKind.OTHER -> when {
+            showPair -> LoadKind.PAIR_DUMBBELLS
+            weightProfile.mode == WeightMode.PER_SIDE -> LoadKind.SINGLE_DUMBBELL
+            else -> LoadKind.MACHINE
+        }
+        null -> when {
+            useBasePlusPlates && baseKg > 0.0 &&
+                (loadKind == LoadKind.BAR || weightProfile.mode != WeightMode.TOTAL) -> LoadKind.BAR
+            showPair -> LoadKind.PAIR_DUMBBELLS
+            weightProfile.mode == WeightMode.PER_SIDE -> LoadKind.SINGLE_DUMBBELL
+            else -> LoadKind.MACHINE
+        }
+    }
+    // Persist platform/bar in barKg for TOTAL so totals round-trip; 0 for machines.
+    val persistBaseKg: Double? =
+        if (useBasePlusPlates && (weightProfile.mode == WeightMode.TOTAL || persistKind == LoadKind.BAR)) {
+            baseKg
         } else {
-            LoadKind.MACHINE
+            null
         }
     val typedKg = WeightMath.typedKgFromStored(
         storedWorkingKg = weightKg,
-        barKg = selectedBarKg,
-        useBar = useBar,
-        profile = weightProfile,
+        baseKg = baseKg,
+        useBasePlusPlates = useBasePlusPlates,
+        platesPerSide = platesPerSide,
     )
-    var weightText by remember(setId, side, platesPerSide, selectedBarKg) {
+    var weightText by remember(setId, side, platesPerSide, baseKg, matched?.id) {
         mutableStateOf(if (typedKg == 0.0) "" else Notation.formatKg(typedKg))
     }
     val liveTyped = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
     val liveTotal = WeightMath.storedWorkingKg(
         typedKg = liveTyped,
-        barKg = selectedBarKg,
-        useBar = useBar,
-        profile = weightProfile,
+        baseKg = baseKg,
+        useBasePlusPlates = useBasePlusPlates,
+        platesPerSide = platesPerSide,
     )
-    // Persist bar-alone working total when equipment/bar is selected but weightKg
-    // was left at 0 / below the bar.
-    LaunchedEffect(setId, side, useBar, selectedBarKg, weightKg, matched?.id) {
-        if (useBar && selectedBarKg > 0.0 && weightKg < selectedBarKg) {
-            onWeightKind(selectedBarKg, LoadKind.BAR, selectedBarKg, matched?.id)
+    LaunchedEffect(setId, side, useBasePlusPlates, baseKg, weightKg, matched?.id, persistKind) {
+        if (useBasePlusPlates && baseKg > 0.0 && weightKg < baseKg) {
+            onWeightKind(baseKg, persistKind, persistBaseKg, matched?.id)
         }
     }
     Column {
@@ -1273,15 +1287,11 @@ private fun MovementBlock(
                     val p = text.toDoubleOrNull() ?: 0.0
                     val stored = WeightMath.storedWorkingKg(
                         typedKg = p,
-                        barKg = selectedBarKg,
-                        useBar = useBar,
-                        profile = weightProfile,
+                        baseKg = baseKg,
+                        useBasePlusPlates = useBasePlusPlates,
+                        platesPerSide = platesPerSide,
                     )
-                    if (useBar) {
-                        onWeightKind(stored, LoadKind.BAR, selectedBarKg, matched?.id)
-                    } else {
-                        onWeightKind(stored, otherKind, null, matched?.id)
-                    }
+                    onWeightKind(stored, persistKind, persistBaseKg, matched?.id)
                 },
                 label = { FieldLabel(if (platesPerSide) "блины/стор." else "вес") },
                 keyboardOptions = KeyboardOptions(
@@ -1294,10 +1304,9 @@ private fun MovementBlock(
                     .weight(1f)
                     .bringIntoViewWhenFocused(),
             )
-            if (useBar) {
+            if (useBasePlusPlates) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    // Working total shown next to the plates-per-side input only.
                     "итого ${Notation.formatKg(liveTotal)}кг",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -1337,7 +1346,7 @@ private fun MovementBlock(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 4.dp),
         ) {
-            if (!useBar && showPair) {
+            if (!useBasePlusPlates && showPair) {
                 Text(
                     "×2",
                     style = MaterialTheme.typography.titleSmall,
@@ -1347,16 +1356,18 @@ private fun MovementBlock(
                 Spacer(Modifier.width(8.dp))
             }
             FilterChip(
-                selected = matched != null,
+                selected = matched != null || (useBasePlusPlates && matched == null),
                 onClick = { menu = true },
                 label = {
                     Text(
-                        matched?.chipLabel()
-                            ?: if (useBar) {
-                                "Гриф ${Notation.formatKg(selectedBarKg)}кг"
-                            } else {
-                                "снаряд"
-                            },
+                        when {
+                            matched != null -> matched.chipLabel()
+                            weightProfile.mode == WeightMode.TOTAL && baseKg == 0.0 ->
+                                "платформа 0кг"
+                            useBasePlusPlates ->
+                                "Гриф ${Notation.formatKg(baseKg)}кг"
+                            else -> "снаряд"
+                        },
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -1370,12 +1381,11 @@ private fun MovementBlock(
                 preferredKind = matched?.kind,
                 onPick = { item ->
                     if (item.kind == EquipmentKind.BAR) {
-                        // Keep already typed plates/weight when switching bars or from other.
                         val total = WeightMath.storedWorkingKg(
                             typedKg = liveTyped,
-                            barKg = item.kg,
-                            useBar = true,
-                            profile = weightProfile,
+                            baseKg = item.kg,
+                            useBasePlusPlates = true,
+                            platesPerSide = weightProfile.usesPlatesPerSideTotal(),
                         )
                         onWeightKind(total, LoadKind.BAR, item.kg, item.id)
                     } else {
@@ -1384,7 +1394,19 @@ private fun MovementBlock(
                             weightProfile.mode == WeightMode.PER_SIDE -> LoadKind.SINGLE_DUMBBELL
                             else -> LoadKind.MACHINE
                         }
-                        onWeightKind(liveTyped, kind, null, item.id)
+                        if (weightProfile.mode == WeightMode.TOTAL) {
+                            // Platform/carriage from preset (default 0) — do not keep old bar kg.
+                            val platform = item.kg.coerceAtLeast(0.0)
+                            val total = WeightMath.storedWorkingKg(
+                                typedKg = liveTyped,
+                                baseKg = platform,
+                                useBasePlusPlates = true,
+                                platesPerSide = true,
+                            )
+                            onWeightKind(total, kind, platform, item.id)
+                        } else {
+                            onWeightKind(liveTyped, kind, null, item.id)
+                        }
                     }
                     menu = false
                 },

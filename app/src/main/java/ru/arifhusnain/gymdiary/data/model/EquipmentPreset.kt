@@ -20,7 +20,11 @@ data class EquipmentPreset(
     /** Name/kg without the ×2 suffix (for layouts that place ×2 separately). */
     fun nameLabel(): String {
         val n = name.trim()
-        if (kind == EquipmentKind.OTHER) return n.ifEmpty { "Снаряд" }
+        if (kind == EquipmentKind.OTHER) {
+            val base = n.ifEmpty { "Снаряд" }
+            // Optional platform/carriage weight for plate-loaded machines.
+            return if (kg > 0.0) "$base ${kg.toDisplay()} кг" else base
+        }
         val kgText = "${kg.toDisplay()} кг"
         return if (n.isEmpty() || n == kgText) kgText else "$n $kgText"
     }

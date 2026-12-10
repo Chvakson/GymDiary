@@ -15,9 +15,9 @@ class ProgressSetsWeightModeTest {
         // 25kg plates/side + 20kg bar → stored working total 70.
         val stored = WeightMath.storedWorkingKg(
             typedKg = 25.0,
-            barKg = 20.0,
-            useBar = true,
-            profile = WeightMath.Profile(WeightMode.TOTAL),
+            baseKg = 20.0,
+            useBasePlusPlates = true,
+            platesPerSide = true,
         )
         val set = SetEntity(
             id = "s1",
