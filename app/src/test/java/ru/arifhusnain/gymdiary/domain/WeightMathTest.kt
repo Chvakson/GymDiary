@@ -1,0 +1,83 @@
+package ru.arifhusnain.gymdiary.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.arifhusnain.gymdiary.data.model.LoadKind
+import ru.arifhusnain.gymdiary.data.model.WeightMode
+
+class WeightMathTest {
+
+    @Test
+    fun platesPerSide_roundTripsThroughTotal() {
+        val bar = 20.0
+        val plates = 25.0
+        val total = WeightMath.totalFromPlatesPerSide(plates, bar)
+        assertEquals(70.0, total, 0.0)
+        assertEquals(25.0, WeightMath.platesPerSideKg(total, bar), 0.0)
+    }
+
+    @Test
+    fun platesPerSide_zeroWhenOnlyBar() {
+        assertEquals(0.0, WeightMath.platesPerSideKg(20.0, 20.0), 0.0)
+        assertEquals(20.0, WeightMath.totalFromPlatesPerSide(0.0, 20.0), 0.0)
+    }
+
+    @Test
+    fun volume_stackUsesWorkingTimesReps() {
+        val profile = WeightMath.Profile(WeightMode.STACK, doubleForVolume = false)
+        assertEquals(
+            50.0 * 10,
+            WeightMath.volumeKg(50.0, LoadKind.MACHINE, null, 10, profile),
+            0.0,
+        )
+    }
+
+    @Test
+    fun volume_perSideDoublesWhenEnabled() {
+        val profile = WeightMath.Profile(WeightMode.PER_SIDE, doubleForVolume = true)
+        assertEquals(
+            20.0 * 2 * 12,
+            WeightMath.volumeKg(20.0, LoadKind.PAIR_DUMBBELLS, null, 12, profile),
+            0.0,
+        )
+    }
+
+    @Test
+    fun volume_perSideUnilateralDoesNotDouble() {
+        val profile = WeightMath.Profile(WeightMode.PER_SIDE, doubleForVolume = false)
+        assertEquals(
+            30.0 * 8,
+            WeightMath.volumeKg(30.0, LoadKind.SINGLE_DUMBBELL, null, 8, profile),
+            0.0,
+        )
+    }
+
+    @Test
+    fun volume_totalUsesStoredWorkingWeight() {
+        // Stored total already includes bar + both sides.
+        val profile = WeightMath.Profile(WeightMode.TOTAL, doubleForVolume = true)
+        assertEquals(
+            100.0 * 5,
+            WeightMath.volumeKg(100.0, LoadKind.BAR, 20.0, 5, profile),
+            0.0,
+        )
+    }
+
+    @Test
+    fun profile_showPairMarkOnlyForBilateralPerSide() {
+        assertTrue(WeightMath.Profile(WeightMode.PER_SIDE, true).showPairMark)
+        assertFalse(WeightMath.Profile(WeightMode.PER_SIDE, false).showPairMark)
+        assertFalse(WeightMath.Profile(WeightMode.STACK, true).showPairMark)
+        assertFalse(WeightMath.Profile(WeightMode.TOTAL, true).showPairMark)
+    }
+
+    @Test
+    fun platesPerSideInput_onlyForTotalWithBar() {
+        val total = WeightMath.Profile(WeightMode.TOTAL)
+        assertTrue(total.platesPerSideInput(useBar = true))
+        assertFalse(total.platesPerSideInput(useBar = false))
+        assertFalse(WeightMath.Profile(WeightMode.STACK).platesPerSideInput(true))
+    }
+}

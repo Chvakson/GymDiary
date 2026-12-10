@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import ru.arifhusnain.gymdiary.data.model.WeightMode
 import ru.arifhusnain.gymdiary.data.repository.GymRepository
 import ru.arifhusnain.gymdiary.data.settings.SettingsStore
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
@@ -25,14 +26,26 @@ class ExercisesViewModel(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val messages = _messages.asSharedFlow()
 
-    fun create(name: String, muscleGroup: MuscleGroup, defaultEquipmentId: String?) {
+    fun create(
+        name: String,
+        muscleGroup: MuscleGroup,
+        defaultEquipmentId: String?,
+        weightMode: WeightMode,
+        doubleForVolume: Boolean,
+    ) {
         viewModelScope.launch {
             when {
                 name.trim().isEmpty() -> _messages.emit("Введите название")
                 name.contains(" · ") ->
                     _messages.emit("Суперсет — только в шаблоне (два упражнения)")
                 else -> {
-                    val id = repository.createExercise(name, muscleGroup, defaultEquipmentId)
+                    val id = repository.createExercise(
+                        name = name,
+                        muscleGroup = muscleGroup,
+                        defaultEquipmentId = defaultEquipmentId,
+                        weightMode = weightMode,
+                        doubleForVolume = doubleForVolume,
+                    )
                     if (id == null) _messages.emit("Не удалось сохранить")
                 }
             }
@@ -44,14 +57,22 @@ class ExercisesViewModel(
         name: String,
         muscleGroup: MuscleGroup,
         defaultEquipmentId: String?,
+        weightMode: WeightMode,
+        doubleForVolume: Boolean,
     ) {
         viewModelScope.launch {
             when {
                 name.trim().isEmpty() -> _messages.emit("Введите название")
                 name.contains(" · ") ->
                     _messages.emit("Суперсет — только в шаблоне (два упражнения)")
-                !repository.updateExercise(id, name, muscleGroup, defaultEquipmentId) ->
-                    _messages.emit("Не удалось сохранить")
+                !repository.updateExercise(
+                    id = id,
+                    name = name,
+                    muscleGroup = muscleGroup,
+                    defaultEquipmentId = defaultEquipmentId,
+                    weightMode = weightMode,
+                    doubleForVolume = doubleForVolume,
+                ) -> _messages.emit("Не удалось сохранить")
             }
         }
     }

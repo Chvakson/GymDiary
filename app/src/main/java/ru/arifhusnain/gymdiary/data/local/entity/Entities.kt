@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import ru.arifhusnain.gymdiary.data.model.LoadKind
+import ru.arifhusnain.gymdiary.data.model.WeightMode
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 
 @Entity(tableName = "exercises")
@@ -15,6 +16,13 @@ data class ExerciseEntity(
     val muscleGroup: String? = null,
     /** Optional default equipment preset id from settings catalog. */
     val defaultEquipmentId: String? = null,
+    /** How set weight is entered and how tonnage is derived. */
+    val weightMode: WeightMode = WeightMode.STACK,
+    /**
+     * For [WeightMode.PER_SIDE] only: multiply working weight by 2 in volume.
+     * Ignored for TOTAL / STACK. Default false keeps legacy tonnage stable.
+     */
+    val doubleForVolume: Boolean = false,
 )
 
 @Entity(tableName = "templates")

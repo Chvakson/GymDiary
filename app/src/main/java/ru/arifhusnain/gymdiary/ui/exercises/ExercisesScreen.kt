@@ -50,6 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
+import ru.arifhusnain.gymdiary.data.model.WeightMode
+import ru.arifhusnain.gymdiary.data.model.hintRu
+import ru.arifhusnain.gymdiary.data.model.labelRu
 import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.domain.MuscleGroup
 import ru.arifhusnain.gymdiary.domain.MuscleGroups
@@ -57,6 +60,9 @@ import ru.arifhusnain.gymdiary.domain.Notation
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.MuscleGroupChipBar
 import ru.arifhusnain.gymdiary.ui.templates.MuscleGroupDropdown
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -193,6 +199,8 @@ fun ExercisesScreen(
                                         name = item.name,
                                         group = group,
                                         defaultEquipmentId = item.defaultEquipmentId,
+                                        weightMode = item.weightMode,
+                                        doubleForVolume = item.doubleForVolume,
                                     )
                                 },
                         ) {
@@ -211,6 +219,14 @@ fun ExercisesScreen(
                                     Text(
                                         buildString {
                                             append(group.title)
+                                            append(" · ")
+                                            append(item.weightMode.labelRu())
+                                            if (
+                                                item.weightMode == WeightMode.PER_SIDE &&
+                                                item.doubleForVolume
+                                            ) {
+                                                append(" ×2")
+                                            }
                                             if (defaultEq != null) {
                                                 append(" · ")
                                                 append(defaultEq.chipLabel())
@@ -236,12 +252,16 @@ fun ExercisesScreen(
             state = state,
             equipment = equipment,
             onDismiss = { editor = null },
-            onSave = { name, group, defaultEquipmentId ->
+            onSave = { name, group, defaultEquipmentId, weightMode, doubleForVolume ->
                 when (state) {
                     is EditorState.Create ->
-                        viewModel.create(name, group, defaultEquipmentId)
+                        viewModel.create(
+                            name, group, defaultEquipmentId, weightMode, doubleForVolume,
+                        )
                     is EditorState.Edit ->
-                        viewModel.update(state.id, name, group, defaultEquipmentId)
+                        viewModel.update(
+                            state.id, name, group, defaultEquipmentId, weightMode, doubleForVolume,
+                        )
                 }
                 editor = null
             },
@@ -275,6 +295,8 @@ private sealed class EditorState {
         val name: String,
         val group: MuscleGroup,
         val defaultEquipmentId: String?,
+        val weightMode: WeightMode,
+        val doubleForVolume: Boolean,
     ) : EditorState()
 }
 
@@ -284,7 +306,7 @@ private fun ExerciseEditorDialog(
     state: EditorState,
     equipment: List<EquipmentPreset>,
     onDismiss: () -> Unit,
-    onSave: (String, MuscleGroup, String?) -> Unit,
+    onSave: (String, MuscleGroup, String?, WeightMode, Boolean) -> Unit,
 ) {
     var name by remember(state) {
         mutableStateOf(
@@ -308,6 +330,22 @@ private fun ExerciseEditorDialog(
             when (state) {
                 is EditorState.Create -> null
                 is EditorState.Edit -> state.defaultEquipmentId
+            },
+        )
+    }
+    var weightMode by remember(state) {
+        mutableStateOf(
+            when (state) {
+                is EditorState.Create -> WeightMode.STACK
+                is EditorState.Edit -> state.weightMode
+            },
+        )
+    }
+    var doubleForVolume by remember(state) {
+        mutableStateOf(
+            when (state) {
+                is EditorState.Create -> true
+                is EditorState.Edit -> state.doubleForVolume
             },
         )
     }
@@ -338,6 +376,33 @@ private fun ExerciseEditorDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                WeightModePicker(
+                    selected = weightMode,
+                    onSelect = { weightMode = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    weightMode.hintRu(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (weightMode == WeightMode.PER_SIDE) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { doubleForVolume = !doubleForVolume },
+                    ) {
+                        Checkbox(
+                            checked = doubleForVolume,
+                            onCheckedChange = { doubleForVolume = it },
+                        )
+                        Text(
+                            "Тоннаж ×2 (две руки/ноги)",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
                 DefaultEquipmentPicker(
                     equipment = equipment,
                     selectedId = defaultEquipmentId,
@@ -348,7 +413,15 @@ private fun ExerciseEditorDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name, group, defaultEquipmentId) },
+                onClick = {
+                    onSave(
+                        name,
+                        group,
+                        defaultEquipmentId,
+                        weightMode,
+                        doubleForVolume,
+                    )
+                },
                 enabled = name.trim().isNotEmpty(),
             ) { Text("Сохранить") }
         },
@@ -356,6 +429,48 @@ private fun ExerciseEditorDialog(
             TextButton(onClick = onDismiss) { Text("Отмена") }
         },
     )
+}
+
+@Composable
+private fun WeightModePicker(
+    selected: WeightMode,
+    onSelect: (WeightMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Column(modifier) {
+        Text(
+            "Режим веса",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box {
+            FilterChip(
+                selected = true,
+                onClick = { menu = true },
+                label = {
+                    Text(
+                        selected.labelRu(),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                WeightMode.entries.forEach { mode ->
+                    DropdownMenuItem(
+                        text = { Text(mode.labelRu()) },
+                        onClick = {
+                            onSelect(mode)
+                            menu = false
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

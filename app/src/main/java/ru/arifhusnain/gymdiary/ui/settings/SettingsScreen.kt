@@ -199,7 +199,7 @@ fun SettingsScreen(
                 SettingsSection(title = "Снаряжение", initiallyExpanded = true) {
                     EquipmentCluster(label = "Гриф") {
                         Text(
-                            "В подходе «вес» — блины; итого = гриф + вес.",
+                            "Режим «суммарный»: в подходе «блины/стор.»; итого = гриф + 2×блины. Иначе «вес» — как раньше (блины суммарно).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

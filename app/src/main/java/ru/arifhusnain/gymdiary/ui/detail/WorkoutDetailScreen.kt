@@ -90,11 +90,14 @@ import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
 import ru.arifhusnain.gymdiary.data.model.EquipmentKind
 import ru.arifhusnain.gymdiary.data.model.EquipmentPreset
 import ru.arifhusnain.gymdiary.data.model.LoadKind
+import ru.arifhusnain.gymdiary.data.model.WeightMode
+import ru.arifhusnain.gymdiary.data.repository.ProgressExercise
 import ru.arifhusnain.gymdiary.data.model.WorkoutStatus
 import ru.arifhusnain.gymdiary.data.repository.ExerciseCard
 import ru.arifhusnain.gymdiary.data.repository.HistoryLine
 import ru.arifhusnain.gymdiary.domain.Dates
 import ru.arifhusnain.gymdiary.domain.Notation
+import ru.arifhusnain.gymdiary.domain.WeightMath
 import ru.arifhusnain.gymdiary.ui.EquipmentCategoryDropdown
 import ru.arifhusnain.gymdiary.ui.SettingsGearButton
 import ru.arifhusnain.gymdiary.ui.bringIntoViewWhenFocused
@@ -318,6 +321,7 @@ fun WorkoutDetailScreen(
                             count = visibleExercises.size,
                             cards = visibleExercises,
                             expandedId = expandedId,
+                            catalog = catalog,
                             equipment = equipment,
                             defaultBarKg = defaultBarKg,
                             imeActions = imeActions,
@@ -532,6 +536,7 @@ private fun ExercisesSection(
     count: Int,
     cards: List<ExerciseCard>,
     expandedId: String?,
+    catalog: List<ProgressExercise>,
     equipment: List<EquipmentPreset>,
     defaultBarKg: Double,
     imeActions: KeyboardActions,
@@ -591,6 +596,7 @@ private fun ExercisesSection(
                         val isExpanded = expandedId == id
                         ExerciseBlock(
                             card = card,
+                            catalog = catalog,
                             equipment = equipment,
                             defaultBarKg = defaultBarKg,
                             expanded = isExpanded,
@@ -853,6 +859,7 @@ private fun formatElapsed(ms: Long): String {
 @Composable
 private fun ExerciseBlock(
     card: ExerciseCard,
+    catalog: List<ProgressExercise>,
     equipment: List<EquipmentPreset>,
     defaultBarKg: Double,
     expanded: Boolean,
@@ -870,6 +877,24 @@ private fun ExerciseBlock(
     onSetInViewport: (Int, LayoutCoordinates) -> Unit = { _, _ -> },
     onLeaveViewport: () -> Unit = {},
 ) {
+    val profileA = remember(card.workoutExercise, catalog) {
+        resolveWeightProfile(
+            catalog = catalog,
+            exerciseId = card.workoutExercise.exerciseId,
+            partName = if (card.workoutExercise.isSuperset) card.workoutExercise.partA else null,
+        )
+    }
+    val profileB = remember(card.workoutExercise, catalog) {
+        if (!card.workoutExercise.isSuperset) {
+            WeightMath.Profile.DEFAULT
+        } else {
+            resolveWeightProfile(
+                catalog = catalog,
+                exerciseId = null,
+                partName = card.workoutExercise.partB,
+            )
+        }
+    }
     DisposableEffect(expanded) {
         onDispose {
             if (expanded) onLeaveViewport()
@@ -910,6 +935,8 @@ private fun ExerciseBlock(
                             isSuperset = card.workoutExercise.isSuperset,
                             partA = card.workoutExercise.partA ?: "A",
                             partB = card.workoutExercise.partB ?: "B",
+                            profileA = profileA,
+                            profileB = profileB,
                             equipment = equipment,
                             defaultBarKg = defaultBarKg,
                             onChange = onUpdateSet,
@@ -1065,6 +1092,8 @@ private fun SetEditor(
     isSuperset: Boolean,
     partA: String,
     partB: String,
+    profileA: WeightMath.Profile,
+    profileB: WeightMath.Profile,
     equipment: List<EquipmentPreset>,
     defaultBarKg: Double,
     onChange: (SetEntity) -> Unit,
@@ -1113,6 +1142,7 @@ private fun SetEditor(
             extraReps = set.extraReps,
             barKg = set.barKg,
             equipmentId = set.equipmentId,
+            weightProfile = profileA,
             equipment = equipment,
             defaultBarKg = defaultBarKg,
             onWeightKind = { w, kind, bar, eqId ->
@@ -1133,6 +1163,7 @@ private fun SetEditor(
                 extraReps = null,
                 barKg = set.bBarKg,
                 equipmentId = set.bEquipmentId,
+                weightProfile = profileB,
                 equipment = equipment,
                 defaultBarKg = defaultBarKg,
                 onWeightKind = { w, kind, bar, eqId ->
@@ -1165,6 +1196,7 @@ private fun MovementBlock(
     extraReps: Int?,
     barKg: Double?,
     equipmentId: String?,
+    weightProfile: WeightMath.Profile,
     equipment: List<EquipmentPreset>,
     defaultBarKg: Double,
     onWeightKind: (Double, LoadKind, Double?, String?) -> Unit,
@@ -1182,17 +1214,31 @@ private fun MovementBlock(
         useBar -> defaultBarKg
         else -> 0.0
     }
+    val platesPerSide = weightProfile.platesPerSideInput(useBar)
+    val showPair = weightProfile.showPairMark || matched?.pair == true ||
+        loadKind == LoadKind.PAIR_DUMBBELLS
     val otherKind =
-        if (matched?.pair == true || loadKind == LoadKind.PAIR_DUMBBELLS) {
+        if (showPair) {
             LoadKind.PAIR_DUMBBELLS
+        } else if (weightProfile.mode == WeightMode.PER_SIDE) {
+            LoadKind.SINGLE_DUMBBELL
         } else {
             LoadKind.MACHINE
         }
-    val typedKg = if (useBar) (weightKg - selectedBarKg).coerceAtLeast(0.0) else weightKg
-    var weightText by remember(setId, side) {
+    val typedKg = when {
+        platesPerSide -> WeightMath.platesPerSideKg(weightKg, selectedBarKg)
+        useBar -> (weightKg - selectedBarKg).coerceAtLeast(0.0)
+        else -> weightKg
+    }
+    var weightText by remember(setId, side, platesPerSide, selectedBarKg) {
         mutableStateOf(if (typedKg == 0.0) "" else Notation.formatKg(typedKg))
     }
     val liveTyped = weightText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val liveTotal = when {
+        platesPerSide -> WeightMath.totalFromPlatesPerSide(liveTyped, selectedBarKg)
+        useBar -> selectedBarKg + liveTyped
+        else -> liveTyped
+    }
     // Persist bar-alone total when equipment/bar is selected but weightKg was left at 0.
     LaunchedEffect(setId, side, useBar, selectedBarKg, weightKg, matched?.id) {
         if (useBar && selectedBarKg > 0.0 && weightKg < selectedBarKg) {
@@ -1216,13 +1262,23 @@ private fun MovementBlock(
                     val text = raw.replace(',', '.')
                     weightText = text
                     val p = text.toDoubleOrNull() ?: 0.0
-                    if (useBar) {
-                        onWeightKind(selectedBarKg + p, LoadKind.BAR, selectedBarKg, matched?.id)
-                    } else {
-                        onWeightKind(p, otherKind, null, matched?.id)
+                    when {
+                        platesPerSide -> onWeightKind(
+                            WeightMath.totalFromPlatesPerSide(p, selectedBarKg),
+                            LoadKind.BAR,
+                            selectedBarKg,
+                            matched?.id,
+                        )
+                        useBar -> onWeightKind(
+                            selectedBarKg + p,
+                            LoadKind.BAR,
+                            selectedBarKg,
+                            matched?.id,
+                        )
+                        else -> onWeightKind(p, otherKind, null, matched?.id)
                     }
                 },
-                label = { FieldLabel("вес") },
+                label = { FieldLabel(if (platesPerSide) "блины/стор." else "вес") },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal,
                     imeAction = ImeAction.Done,
@@ -1236,7 +1292,7 @@ private fun MovementBlock(
             if (useBar) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "итого ${Notation.formatKg(selectedBarKg + liveTyped)}кг",
+                    "итого ${Notation.formatKg(liveTotal)}кг",
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     softWrap = false,
@@ -1273,7 +1329,7 @@ private fun MovementBlock(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 4.dp),
         ) {
-            if (!useBar && matched?.pair == true) {
+            if (!useBar && showPair) {
                 Text(
                     "×2",
                     style = MaterialTheme.typography.titleSmall,
@@ -1307,11 +1363,18 @@ private fun MovementBlock(
                 onPick = { item ->
                     if (item.kind == EquipmentKind.BAR) {
                         // Keep already typed plates/weight when switching bars or from other.
-                        val plates = liveTyped
-                        onWeightKind(item.kg + plates, LoadKind.BAR, item.kg, item.id)
+                        val total = if (weightProfile.platesPerSideInput(true)) {
+                            WeightMath.totalFromPlatesPerSide(liveTyped, item.kg)
+                        } else {
+                            item.kg + liveTyped
+                        }
+                        onWeightKind(total, LoadKind.BAR, item.kg, item.id)
                     } else {
-                        val kind =
-                            if (item.pair) LoadKind.PAIR_DUMBBELLS else LoadKind.MACHINE
+                        val kind = when {
+                            item.pair || weightProfile.showPairMark -> LoadKind.PAIR_DUMBBELLS
+                            weightProfile.mode == WeightMode.PER_SIDE -> LoadKind.SINGLE_DUMBBELL
+                            else -> LoadKind.MACHINE
+                        }
                         onWeightKind(liveTyped, kind, null, item.id)
                     }
                     menu = false
@@ -1332,6 +1395,28 @@ private fun pickStickySetIndex(
     val passed = bounds.filter { it.value.second <= pinY }
     if (passed.isNotEmpty()) return passed.keys.max()
     return bounds.keys.min()
+}
+
+private fun resolveWeightProfile(
+    catalog: List<ProgressExercise>,
+    exerciseId: String?,
+    partName: String?,
+): WeightMath.Profile {
+    exerciseId
+        ?.let { id -> catalog.find { it.id == id } }
+        ?.let {
+            return WeightMath.Profile(
+                mode = it.weightMode,
+                doubleForVolume = it.weightMode == WeightMode.PER_SIDE && it.doubleForVolume,
+            )
+        }
+    val name = partName?.trim()?.takeIf { it.isNotEmpty() } ?: return WeightMath.Profile.DEFAULT
+    val match = catalog.find { it.name.equals(name, ignoreCase = true) }
+        ?: return WeightMath.Profile.DEFAULT
+    return WeightMath.Profile(
+        mode = match.weightMode,
+        doubleForVolume = match.weightMode == WeightMode.PER_SIDE && match.doubleForVolume,
+    )
 }
 
 private fun matchEquipment(
