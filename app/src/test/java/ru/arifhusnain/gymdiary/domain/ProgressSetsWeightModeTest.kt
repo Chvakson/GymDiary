@@ -2,12 +2,46 @@ package ru.arifhusnain.gymdiary.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.arifhusnain.gymdiary.data.local.entity.SetEntity
 import ru.arifhusnain.gymdiary.data.model.LoadKind
 import ru.arifhusnain.gymdiary.data.model.WeightMode
 
 class ProgressSetsWeightModeTest {
+
+    @Test
+    fun progressPoint_totalMode_usesStoredWorkingTotalForMaxAndVolume() {
+        // 25kg plates/side + 20kg bar → stored working total 70.
+        val stored = WeightMath.storedWorkingKg(
+            typedKg = 25.0,
+            barKg = 20.0,
+            useBar = true,
+            profile = WeightMath.Profile(WeightMode.TOTAL),
+        )
+        val set = SetEntity(
+            id = "s1",
+            workoutExerciseId = "we1",
+            orderIndex = 0,
+            weightKg = stored,
+            loadKind = LoadKind.BAR,
+            reps = 8,
+            extraReps = null,
+            addedWeightKg = null,
+            note = null,
+            barKg = 20.0,
+        )
+        val point = ProgressSets.progressPointFromSets(
+            epochDay = 20_000L,
+            lineSets = listOf(set),
+            side = ProgressSide.FULL,
+            profileA = WeightMath.Profile(WeightMode.TOTAL),
+        )
+        assertNotNull(point)
+        assertEquals(70.0, point!!.maxKg, 0.0)
+        assertEquals(70.0 * 8, point.volumeKg, 0.0)
+        assertTrue(point.setLines.any { it.startsWith("70кг") })
+    }
 
     @Test
     fun progressPoint_perSideDouble_multipliesVolumeNotMaxKg() {

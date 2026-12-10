@@ -12,6 +12,9 @@ import ru.arifhusnain.gymdiary.data.model.WeightMode
 
 class WeightMathTest {
 
+    private val totalProfile = WeightMath.Profile(WeightMode.TOTAL)
+    private val stackProfile = WeightMath.Profile(WeightMode.STACK)
+
     @Test
     fun platesPerSide_roundTripsThroughTotal() {
         val bar = 20.0
@@ -25,6 +28,60 @@ class WeightMathTest {
     fun platesPerSide_zeroWhenOnlyBar() {
         assertEquals(0.0, WeightMath.platesPerSideKg(20.0, 20.0), 0.0)
         assertEquals(20.0, WeightMath.totalFromPlatesPerSide(0.0, 20.0), 0.0)
+    }
+
+    @Test
+    fun storedWorkingKg_totalModeDoublesPlatesAndAddsBar() {
+        assertEquals(
+            70.0,
+            WeightMath.storedWorkingKg(
+                typedKg = 25.0,
+                barKg = 20.0,
+                useBar = true,
+                profile = totalProfile,
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun storedWorkingKg_stackBarAddsPlatesWithoutDoubling() {
+        assertEquals(
+            45.0,
+            WeightMath.storedWorkingKg(
+                typedKg = 25.0,
+                barKg = 20.0,
+                useBar = true,
+                profile = stackProfile,
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun typedKgFromStored_totalShowsPlatesPerSideOnlyInInput() {
+        assertEquals(
+            25.0,
+            WeightMath.typedKgFromStored(
+                storedWorkingKg = 70.0,
+                barKg = 20.0,
+                useBar = true,
+                profile = totalProfile,
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun workingKg_andVolume_useStoredTotalNotPlatesPerSide() {
+        // Stored working total for 25kg/side + 20kg bar.
+        val stored = WeightMath.storedWorkingKg(25.0, 20.0, useBar = true, totalProfile)
+        assertEquals(70.0, WeightMath.workingKg(stored, LoadKind.BAR, 20.0), 0.0)
+        assertEquals(
+            70.0 * 5,
+            WeightMath.volumeKg(stored, LoadKind.BAR, 20.0, 5, totalProfile),
+            0.0,
+        )
     }
 
     @Test
@@ -59,7 +116,6 @@ class WeightMathTest {
 
     @Test
     fun volume_totalUsesStoredWorkingWeight() {
-        // Stored total already includes bar + both sides.
         val profile = WeightMath.Profile(WeightMode.TOTAL, doubleForVolume = true)
         assertEquals(
             100.0 * 5,
@@ -85,6 +141,18 @@ class WeightMathTest {
     }
 
     @Test
+    fun totalMode_alwaysUsesBarInput() {
+        val total = WeightMath.Profile(WeightMode.TOTAL)
+        assertTrue(
+            total.usesBarInput(
+                equipmentIsBar = false,
+                loadKindIsBar = false,
+                hasBarKg = false,
+            ),
+        )
+    }
+
+    @Test
     fun suggestWeightMode_barDefaultsToTotal() {
         val bar = EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR)
         assertEquals(WeightMode.TOTAL, WeightMath.suggestWeightModeForDefaultEquipment(bar))
@@ -95,5 +163,22 @@ class WeightMathTest {
         val other = EquipmentPreset("db", "Гантель", 0.0, EquipmentKind.OTHER, pair = true)
         assertNull(WeightMath.suggestWeightModeForDefaultEquipment(other))
         assertNull(WeightMath.suggestWeightModeForDefaultEquipment(null))
+    }
+
+    @Test
+    fun coalesceWeightMode_upgradesLegacyStackWhenBarDefault() {
+        val bar = EquipmentPreset("bar-20", "Гриф", 20.0, EquipmentKind.BAR)
+        assertEquals(
+            WeightMode.TOTAL,
+            WeightMath.coalesceWeightMode(WeightMode.STACK, bar),
+        )
+        assertEquals(
+            WeightMode.PER_SIDE,
+            WeightMath.coalesceWeightMode(WeightMode.PER_SIDE, bar),
+        )
+        assertEquals(
+            WeightMode.STACK,
+            WeightMath.coalesceWeightMode(WeightMode.STACK, null),
+        )
     }
 }

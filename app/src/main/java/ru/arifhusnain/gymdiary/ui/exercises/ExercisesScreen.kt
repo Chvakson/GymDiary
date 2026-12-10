@@ -219,11 +219,15 @@ fun ExercisesScreen(
                                     )
                                     Text(
                                         buildString {
+                                            val mode = WeightMath.coalesceWeightMode(
+                                                item.weightMode,
+                                                defaultEq,
+                                            )
                                             append(group.title)
                                             append(" · ")
-                                            append(item.weightMode.labelRu())
+                                            append(mode.labelRu())
                                             if (
-                                                item.weightMode == WeightMode.PER_SIDE &&
+                                                mode == WeightMode.PER_SIDE &&
                                                 item.doubleForVolume
                                             ) {
                                                 append(" ×2")
@@ -334,13 +338,19 @@ private fun ExerciseEditorDialog(
             },
         )
     }
-    var weightMode by remember(state) {
-        mutableStateOf(
-            when (state) {
-                is EditorState.Create -> WeightMode.STACK
-                is EditorState.Edit -> state.weightMode
-            },
-        )
+    var weightMode by remember(state, equipment) {
+        val initial = when (state) {
+            is EditorState.Create -> WeightMode.STACK
+            is EditorState.Edit -> state.weightMode
+        }
+        val eqId = when (state) {
+            is EditorState.Create -> null
+            is EditorState.Edit -> state.defaultEquipmentId
+        }
+        val preset = eqId?.let { id -> equipment.find { it.id == id } }
+        // Legacy STACK + default bar → TOTAL so plates-per-side / totals work without
+        // a manual mode flip (persists when the user taps Save).
+        mutableStateOf(WeightMath.coalesceWeightMode(initial, preset))
     }
     var doubleForVolume by remember(state) {
         mutableStateOf(
